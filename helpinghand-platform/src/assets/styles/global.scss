@@ -1,0 +1,256 @@
+/* ==========================================================================
+   搭把手 · 全局基础样式 + 通用布局类 + Element Plus 统一覆盖
+   页面级样式写在各自 SFC 的 scoped style 中，这里只放跨页面复用的部分。
+   ========================================================================== */
+
+html,
+body,
+#app {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  color: var(--color-text-primary);
+  background: var(--color-bg-page);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+::selection {
+  color: #fff;
+  background: var(--color-primary);
+}
+
+/* 滚动条：细、克制 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #d8c39e;
+  border-radius: var(--radius-pill);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #c4a878;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------------- 通用布局类 ---------------- */
+.app-card {
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-xs);
+}
+
+.page-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.section-head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-primary);
+}
+.section-head p {
+  margin: 6px 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 16px 20px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-card);
+}
+.filter-bar .filter-spacer {
+  flex: 1;
+}
+
+.stat-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.table-card {
+  padding: 4px 20px 18px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-xs);
+}
+.table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 16px 0 14px;
+}
+.table-toolbar h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-primary);
+}
+.table-toolbar span {
+  margin-left: 8px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.text-muted {
+  color: var(--color-text-muted);
+}
+.text-secondary {
+  color: var(--color-text-secondary);
+}
+.text-primary-brand {
+  color: var(--color-primary);
+}
+.mono-num {
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 头像统一风格 */
+.avatar-soft {
+  color: var(--color-primary-dark) !important;
+  background: var(--color-primary-soft-2) !important;
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------------- Element Plus 统一覆盖 ---------------- */
+.el-button {
+  border-radius: var(--radius-sm);
+  font-weight: var(--weight-medium);
+}
+.el-button--primary {
+  box-shadow: none;
+}
+.el-button--primary:hover {
+  box-shadow: var(--shadow-primary);
+}
+.el-button--large {
+  border-radius: var(--radius-md);
+}
+.el-input__wrapper,
+.el-textarea__inner,
+.el-select__wrapper {
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 1px var(--color-border) inset;
+}
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--color-primary) inset;
+}
+.el-card {
+  border-radius: var(--radius-lg);
+  border-color: var(--color-border-light);
+  box-shadow: var(--shadow-xs);
+}
+.el-tag {
+  border-radius: var(--radius-xs);
+  font-weight: var(--weight-medium);
+}
+.el-table {
+  --el-table-border-color: var(--color-border-soft);
+  --el-table-header-bg-color: #f6ebd6;
+  --el-table-header-text-color: var(--color-text-secondary);
+  --el-table-row-hover-bg-color: #fbf1de;
+  font-size: var(--text-sm);
+}
+.el-table th.el-table__cell {
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-xs);
+  letter-spacing: 0.2px;
+}
+.el-table .cell {
+  line-height: 1.6;
+}
+.el-pagination {
+  --el-pagination-font-size: 12px;
+  --el-pagination-button-bg-color: transparent;
+  justify-content: flex-end;
+  padding-top: 16px;
+}
+.el-tabs__item {
+  font-size: var(--text-base);
+}
+.el-dialog {
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.el-dialog__header {
+  margin: 0;
+  padding: 20px 24px 12px;
+  border-bottom: 1px solid var(--color-border-soft);
+  font-weight: var(--weight-semibold);
+}
+.el-dialog__body {
+  padding: 20px 24px;
+}
+.el-dialog__footer {
+  padding: 0 24px 20px;
+}
+.el-drawer__header {
+  margin: 0;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--color-border-soft);
+  color: var(--color-text-primary);
+  font-weight: var(--weight-semibold);
+}
+.el-form-item__label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.el-descriptions__label {
+  color: var(--color-text-muted) !important;
+  font-weight: var(--weight-regular) !important;
+}
+.el-message {
+  border-radius: var(--radius-sm);
+}
+.el-dropdown-menu__item {
+  font-size: var(--text-sm);
+}
+
+/* ---------------- 路由切换过渡 ---------------- */
+.fade-slide-enter-active,
+.fade-slide-leave-active {
+  transition: opacity var(--transition-base), transform var(--transition-base);
+}
+.fade-slide-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.fade-slide-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (max-width: 1366px) {
+  :root {
+    --layout-gutter: 24px;
+  }
+}

@@ -1,0 +1,15 @@
+@use './_variables' as *;
+:root {
+  --brand-primary: #{$primary};
+  --brand-primary-dark: #{$primary-dark};
+  --brand-primary-light: #{$primary-light};
+  --text-primary: #{$text-primary};
+  --text-secondary: #{$text-secondary};
+  --bg-page: #{$bg-page};
+  --border-color: #{$border};
+  --success-color: #{$success};
+  --warning-color: #{$warning};
+  --danger-color: #{$danger};
+  --card-radius: #{$radius-card};
+  --card-shadow: #{$shadow-card};
+}

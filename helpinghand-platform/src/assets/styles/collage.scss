@@ -1,0 +1,339 @@
+/* ==========================================================================
+   搭把手 · 暖色拼贴主义全局组件库（Collage / Zine Design System）
+   纯全局类，供各页面与公共组件复用；页面级差异写在各自 SFC scoped 中。
+   材质：奶油纸 / 牛皮纸 / 陶土红 / 芥末黄 / 橄榄绿 / 硬边偏移阴影 / 胶带 / 印章。
+   ========================================================================== */
+
+/* 页面暖纸底 + 细网格纹理 */
+body {
+  background-color: #f4e9d7;
+  background-image:
+    radial-gradient(rgba(122, 84, 48, 0.055) 1px, transparent 1.4px),
+    linear-gradient(180deg, rgba(255, 251, 240, 0.5), rgba(226, 201, 162, 0.35));
+  background-size: 26px 26px, 100% 100%;
+}
+
+/* ---------------- 票根贴纸主按钮 ---------------- */
+.btn-sticker,
+.el-button.btn-sticker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 10px 22px;
+  font-family: var(--font-ui);
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #fff8ec;
+  background: #d45832;
+  border: 2px solid #2a1b12;
+  border-radius: 12px 16px 10px 18px / 16px 10px 18px 12px;
+  box-shadow: 4px 4px 0 #2a1b12;
+  transform: rotate(-1.2deg);
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s;
+}
+.btn-sticker:hover,
+.el-button.btn-sticker:hover,
+.btn-sticker:focus-visible {
+  color: #fff8ec;
+  background: #e07a3f;
+  transform: rotate(0deg) translateY(-2px);
+  box-shadow: 6px 6px 0 #2a1b12;
+}
+.btn-sticker:active {
+  transform: rotate(0deg) translateY(2px);
+  box-shadow: 2px 2px 0 #2a1b12;
+}
+.btn-sticker:focus-visible { outline: 3px solid #e8a838; outline-offset: 3px; }
+.btn-sticker--mustard { background: #e8a838; color: #2a1b12; }
+.btn-sticker--mustard:hover { background: #f0b44a; color: #2a1b12; }
+.btn-sticker--paper { background: #fffdf7; color: #2a1b12; }
+.btn-sticker--paper:hover { background: #fbf1da; color: #2a1b12; }
+.btn-sticker--olive { background: #6f7d4e; }
+.btn-sticker--olive:hover { background: #7d8c5a; }
+.btn-sticker--sm { min-height: 34px; padding: 7px 14px; font-size: 12px; box-shadow: 3px 3px 0 #2a1b12; }
+.btn-sticker--block { width: 100%; }
+
+/* ---------------- 纸张卡片 ---------------- */
+.paper-card {
+  position: relative;
+  padding: 20px;
+  background: linear-gradient(170deg, #fffdf7 0%, #fbf3e2 100%);
+  border: 1.5px solid #e3d2b4;
+  border-radius: 16px;
+  box-shadow: var(--shadow-paper);
+}
+.paper-card--dashed { border-style: dashed; border-color: #c9a876; }
+.paper-card--tape::before {
+  content: "";
+  position: absolute;
+  top: -11px;
+  left: 30px;
+  width: 86px;
+  height: 22px;
+  background: repeating-linear-gradient(45deg, rgba(232, 168, 56, 0.5) 0 6px, rgba(232, 168, 56, 0.3) 6px 12px);
+  border-left: 1px dashed rgba(122, 74, 32, 0.25);
+  border-right: 1px dashed rgba(122, 74, 32, 0.25);
+  box-shadow: 0 3px 7px rgba(74, 45, 22, 0.15);
+  transform: rotate(-4deg);
+  pointer-events: none;
+}
+
+/* 胶带条（独立装饰） */
+.tape-deco {
+  position: absolute;
+  display: block;
+  width: 84px;
+  height: 22px;
+  background: repeating-linear-gradient(45deg, rgba(232, 168, 56, 0.45) 0 6px, rgba(232, 168, 56, 0.28) 6px 12px);
+  border-left: 1px dashed rgba(122, 74, 32, 0.25);
+  border-right: 1px dashed rgba(122, 74, 32, 0.25);
+  box-shadow: 0 3px 7px rgba(74, 45, 22, 0.14);
+  pointer-events: none;
+}
+
+/* ---------------- 印章 / 便签标签 ---------------- */
+.tag-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 6px;
+  font-family: var(--font-stamp);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 1px;
+  line-height: 1.6;
+  background: rgba(255, 253, 247, 0.65);
+  transform: rotate(-1.5deg);
+  white-space: nowrap;
+}
+.tag-stamp--terra { color: #b8432a; }
+.tag-stamp--olive { color: #55633a; }
+.tag-stamp--brick { color: #b84a39; }
+.tag-stamp--mustard { color: #8a6414; }
+.tag-stamp--brown { color: #6b4f3a; }
+
+.stamp-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 74px;
+  height: 74px;
+  text-align: center;
+  border: 2.5px solid rgba(184, 74, 57, 0.7);
+  border-radius: 50%;
+  color: rgba(184, 74, 57, 0.85);
+  font-family: var(--font-slogan);
+  font-weight: 900;
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: 1px;
+  transform: rotate(12deg);
+  background: rgba(255, 253, 247, 0.4);
+}
+
+/* 手写便签 */
+.note-card {
+  font-family: var(--font-note);
+  color: #5b3d1c;
+  background: linear-gradient(170deg, #ffedb0 0%, #f7dc8a 100%);
+  border: 1.5px solid rgba(122, 74, 32, 0.25);
+  border-radius: 8px;
+  padding: 12px 14px;
+  box-shadow: 3px 3px 0 rgba(42, 27, 18, 0.12);
+}
+
+/* ---------------- 拍立得卡片 ---------------- */
+.polaroid-card {
+  background: #fffdf7;
+  padding: 8px 8px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(122, 84, 48, 0.18);
+  box-shadow: 0 14px 26px rgba(74, 45, 22, 0.25);
+}
+.polaroid-card .polaroid-photo {
+  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+  border-radius: 2px;
+  color: #fff8ec;
+  font-family: var(--font-slogan);
+  font-weight: 900;
+  font-size: 30px;
+}
+.polaroid-card .polaroid-caption { padding: 8px 2px 0; font-family: var(--font-note); }
+.polaroid-card .polaroid-caption strong { display: block; color: #2a1b12; font-size: 13px; }
+.polaroid-card .polaroid-caption small { color: #7a5a38; font-size: 10px; font-family: var(--font-data); }
+
+/* ---------------- 暖色纸张地图卡 ---------------- */
+.radar-map-card {
+  position: relative;
+  overflow: hidden;
+  background: #f3e7d2;
+  border: 8px solid #fffdf7;
+  border-radius: 8px;
+  box-shadow: var(--shadow-paper);
+}
+.radar-map-card .map-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(122, 84, 48, 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(122, 84, 48, 0.1) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+.radar-map-card .radar-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(184, 74, 57, 0.5);
+  transform: translate(-50%, -50%);
+}
+
+/* ---------------- 票据式输入框 ---------------- */
+.ticket-input .el-input__wrapper,
+.ticket-input.el-input__wrapper {
+  background: #fdf6e7;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1.5px #e0c9a4 inset;
+}
+.ticket-input .el-input__wrapper.is-focus {
+  box-shadow: 0 0 0 1.5px #d45832 inset, 0 0 0 3px rgba(212, 88, 50, 0.14);
+}
+.ticket-input .el-textarea__inner {
+  background: #fdf6e7;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1.5px #e0c9a4 inset;
+}
+.ticket-input .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1.5px #d45832 inset, 0 0 0 3px rgba(212, 88, 50, 0.14);
+}
+
+/* ---------------- 纸弹窗 / 纸抽屉 ---------------- */
+.el-dialog.collage-dialog {
+  background: #fff8ec;
+  border: 2px solid #2a1b12;
+  border-radius: 20px;
+  box-shadow: 0 26px 64px rgba(42, 27, 18, 0.45), 6px 6px 0 rgba(42, 27, 18, 0.18);
+  overflow: hidden;
+}
+.collage-dialog .el-dialog__header {
+  margin: 0;
+  padding: 20px 24px 14px;
+  border-bottom: 1.5px dashed #e0c9a4;
+}
+.collage-dialog .el-dialog__title {
+  font-family: var(--font-slogan);
+  font-weight: 900;
+  color: #2a1b12;
+  font-size: 19px;
+  letter-spacing: 1px;
+}
+.collage-dialog .el-dialog__body { padding: 20px 24px; }
+.collage-dialog .el-dialog__footer { padding: 0 24px 20px; }
+
+.el-drawer.collage-drawer {
+  background: #fff8ec;
+  border-left: 2px solid #2a1b12;
+}
+.collage-drawer .el-drawer__header {
+  margin: 0;
+  padding: 18px 22px;
+  border-bottom: 1.5px dashed #e0c9a4;
+  font-family: var(--font-slogan);
+  font-weight: 900;
+  color: #2a1b12;
+}
+
+/* 海报式页面主标题 */
+.page-title-slogan {
+  font-family: var(--font-slogan);
+  font-weight: 900;
+  color: #2a1b12;
+  letter-spacing: 1px;
+}
+
+/* ---------------- Element Plus 暖色统一覆盖 ---------------- */
+.el-button--primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.el-button--primary:hover,
+.el-button--primary:focus {
+  background: var(--color-primary-light);
+  border-color: var(--color-primary-light);
+}
+.el-button--default {
+  background: #fffdf7;
+  border-color: #d8c39e;
+  color: #5b3d1c;
+}
+.el-button--default:hover,
+.el-button--default:focus {
+  color: var(--color-primary-dark);
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.el-input__wrapper,
+.el-textarea__inner,
+.el-select__wrapper {
+  background: #fdf8ee;
+}
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--color-primary) inset;
+}
+.el-dialog { background: #fffdf7; }
+.el-dialog__title { font-family: var(--font-slogan); font-weight: 900; color: #2a1b12; }
+.el-drawer { background: #fff8ec; }
+.el-message {
+  border-radius: 10px;
+  border: 1.5px solid #e3d2b4;
+  background: #fffdf7;
+}
+.el-tag { border-radius: 6px; font-weight: 700; }
+.el-table {
+  --el-table-header-bg-color: #f6ebd6;
+  --el-table-header-text-color: #6b4f3a;
+  --el-table-row-hover-bg-color: #fbf1de;
+  --el-table-border-color: #eaddc4;
+}
+.el-tabs__item.is-active { color: var(--color-primary); font-weight: 800; }
+.el-tabs__active-bar { background-color: var(--color-primary); }
+.el-dropdown-menu {
+  border-radius: 12px;
+  border: 1.5px solid #e3d2b4;
+  box-shadow: var(--shadow-md);
+  padding: 6px;
+}
+.el-dropdown-menu__item { border-radius: 8px; }
+.el-pagination .el-pager li.is-active {
+  background: var(--color-primary);
+  color: #fff8ec;
+}
+.el-avatar { font-family: var(--font-ui); font-weight: 800; }
+.el-switch.is-checked .el-switch__core { background-color: var(--color-primary); border-color: var(--color-primary); }
+.el-radio__input.is-checked .el-radio__inner,
+.el-checkbox__input.is-checked .el-checkbox__inner {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.el-radio__input.is-checked + .el-radio__label,
+.el-checkbox__input.is-checked + .el-checkbox__label { color: var(--color-primary-dark); }
+.el-badge__content { border: 1.5px solid #fff8ec; }
+.el-popover.el-popper {
+  border-radius: 12px;
+  border: 1.5px solid #e3d2b4;
+  box-shadow: var(--shadow-md);
+}
+
+/* 尊重减少动态效果偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .btn-sticker,
+  .el-button.btn-sticker { transition-duration: 0.01ms; transform: none; }
+}

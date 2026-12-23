@@ -1,0 +1,149 @@
+/* ==========================================================================
+   搭把手 · 设计令牌（Design Tokens）—— 暖色拼贴 / 手账剪报体系
+   所有颜色、字号、间距、圆角、阴影都在这里统一管理，页面禁止随意写死新色值。
+   变量名保持兼容，历史页面与组件无需改动即可整体暖化。
+   ========================================================================== */
+:root {
+  /* 品牌主色：陶土红（票根 CTA / 主操作） */
+  --color-primary: #d45832;
+  --color-primary-dark: #b8432a;
+  --color-primary-light: #e07a3f;
+  --color-primary-soft: #fbe9e2;
+  --color-primary-soft-2: #f6d9c9;
+
+  /* 功能色（暖调状态色） */
+  --color-warning: #e8a838;        /* 芥末黄：强调 / 待处理 */
+  --color-warning-soft: #fbf1da;
+  --color-success: #6f7d4e;        /* 暖橄榄绿：完成 / 可响应 */
+  --color-success-soft: #eef1e2;
+  --color-danger: #b84a39;         /* 砖红：紧急 / 错误 */
+  --color-danger-soft: #f7e7e2;
+  --color-info: #8a6a45;           /* 暖棕灰：次要信息 */
+  --color-info-soft: #f3eadb;
+  --color-purple: #9a6b4f;         /* 暖棕（替代冷紫） */
+  --color-purple-soft: #f1e7dd;
+
+  /* 中性色：奶油纸 / 牛皮纸 / 咖啡棕文字 */
+  --color-bg-page: #f4e9d7;
+  --color-bg-card: #fffdf7;
+  --color-bg-subtle: #fbf4e6;
+  --color-bg-hover: #f1e4cc;
+  --color-text-primary: #2a1b12;
+  --color-text-secondary: #6b4f3a;
+  --color-text-muted: #9a7e63;
+  --color-text-placeholder: #b79c78;
+  --color-border: #e3d2b4;
+  --color-border-light: #eaddc4;
+  --color-border-soft: #f0e6d2;
+
+  /* 字体系统（分区职责） */
+  --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+  --font-ui: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+  --font-slogan: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --font-note: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "Noto Sans SC", sans-serif;
+  --font-data: "DIN Alternate", "Barlow Condensed", "Roboto Mono", "JetBrains Mono", "Consolas", monospace;
+  --font-stamp: "Courier New", "Roboto Mono", monospace;
+  --font-number: "Barlow Condensed", "DIN Alternate", "Roboto Mono", "Consolas", sans-serif;
+
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --text-3xl: 34px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-black: 900;
+
+  /* 间距 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+
+  /* 圆角（纸张偏柔和，票根可不规则） */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-pill: 999px;
+
+  /* 阴影：暖棕柔和投影 + 拼贴硬边偏移阴影 */
+  --shadow-xs: 0 1px 2px rgba(74, 45, 22, 0.06);
+  --shadow-sm: 0 2px 8px rgba(74, 45, 22, 0.08);
+  --shadow-md: 0 10px 26px rgba(74, 45, 22, 0.12);
+  --shadow-lg: 0 20px 48px rgba(74, 45, 22, 0.16);
+  --shadow-primary: 0 8px 20px rgba(212, 88, 50, 0.22);
+  --shadow-sticker: 4px 4px 0 #2a1b12;
+  --shadow-sticker-sm: 3px 3px 0 #2a1b12;
+  --shadow-paper: 0 14px 28px rgba(74, 45, 22, 0.18);
+
+  /* 布局 */
+  --layout-max: 1440px;
+  --layout-gutter: 32px;
+  --header-height: 64px;
+  --user-header-height: 68px;
+  --sidebar-width: 232px;
+  --sidebar-collapsed-width: 72px;
+
+  /* 动效 */
+  --transition-fast: 0.15s ease;
+  --transition-base: 0.2s ease;
+  --transition-slow: 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Element Plus 主题变量对齐（暖色） */
+  --el-color-primary: #d45832;
+  --el-color-primary-light-3: #e58a68;
+  --el-color-primary-light-5: #ecab90;
+  --el-color-primary-light-7: #f3c9b6;
+  --el-color-primary-light-8: #f7d9cb;
+  --el-color-primary-light-9: #fbe9e2;
+  --el-color-primary-dark-2: #b8432a;
+  --el-color-success: #6f7d4e;
+  --el-color-success-light-9: #eef1e2;
+  --el-color-warning: #e8a838;
+  --el-color-warning-light-9: #fbf1da;
+  --el-color-danger: #b84a39;
+  --el-color-danger-light-9: #f7e7e2;
+  --el-color-info: #8a6a45;
+  --el-color-info-light-9: #f3eadb;
+  --el-text-color-primary: #2a1b12;
+  --el-text-color-regular: #6b4f3a;
+  --el-text-color-secondary: #9a7e63;
+  --el-border-color: #e3d2b4;
+  --el-border-color-light: #eaddc4;
+  --el-border-color-lighter: #f0e6d2;
+  --el-border-color-extra-light: #f5eedd;
+  --el-fill-color-blank: #fffdf7;
+  --el-bg-color: #fffdf7;
+  --el-bg-color-page: #f4e9d7;
+  --el-border-radius-base: 12px;
+  --el-font-family: var(--font-sans);
+  --el-font-size-base: 13px;
+  --el-box-shadow-light: 0 8px 24px rgba(74, 45, 22, 0.1);
+}
+
+/* 兼容旧命名，避免历史页面样式失效 */
+:root {
+  --brand-primary: var(--color-primary);
+  --brand-primary-dark: var(--color-primary-dark);
+  --brand-primary-light: var(--color-primary-light);
+  --text-primary: var(--color-text-primary);
+  --text-secondary: var(--color-text-secondary);
+  --bg-page: var(--color-bg-page);
+  --border-color: var(--color-border);
+  --success-color: var(--color-success);
+  --warning-color: var(--color-warning);
+  --danger-color: var(--color-danger);
+  --card-radius: var(--radius-lg);
+  --card-shadow: var(--shadow-md);
+}
