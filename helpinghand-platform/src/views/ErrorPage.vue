@@ -164,6 +164,33 @@ function goLogin() {
   font-size: var(--text-sm);
 }
 
+@media (max-width: 768px) {
+  .error-page {
+    padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
+  }
+  .error-page__lang {
+    top: calc(10px + env(safe-area-inset-top));
+    right: 10px;
+  }
+  .error-page__paper {
+    padding: 32px 16px 24px;
+    overflow-wrap: anywhere;
+  }
+  .error-page__title {
+    font-size: clamp(22px, 6.4vw, 28px);
+    line-height: 1.35;
+  }
+  .error-page__desc { font-size: var(--text-base); }
+  .error-page__actions { gap: 8px; }
+  .error-page__btn {
+    flex: 1 1 120px;
+    min-height: 48px;
+    padding: 8px 12px;
+    white-space: normal;
+  }
+  .error-page__hint { margin-top: 20px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .error-page__btn {
     transition: none;

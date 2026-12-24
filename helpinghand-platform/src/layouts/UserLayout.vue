@@ -88,7 +88,11 @@ const { t } = useI18n()
 @media (max-width: 768px) {
   .user-main { padding: 16px 14px 24px; }
   .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
     padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
   }
+  .footer-brand { flex-wrap: wrap; }
 }
 </style>

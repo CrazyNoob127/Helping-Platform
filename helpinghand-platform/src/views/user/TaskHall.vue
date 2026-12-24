@@ -511,6 +511,23 @@ html[lang='en-US'] .lang-search { width: 300px; }
   .lang-filter-label { width: 100%; }
   .lang-chip { padding: 5px 9px; font-size: 11px; }
 }
+/* 移动端：筛选栏单列、详情弹窗头部/底部自动换行、长内容不溢出 */
+@media (max-width: 768px) {
+  .filter-bar { padding: 12px; gap: 10px; }
+  .filter-bar .filter-spacer { display: none; }
+  .filter-spacer { display: none; }
+  .reset-button { width: 100%; margin-left: 0 !important; }
+  .category-nav { gap: 7px; }
+  .category-chip { padding: 8px 11px; }
+  .pagination-bar { justify-content: center; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .dialog-head { flex-wrap: wrap; gap: 6px; }
+  .dialog-id { margin-left: 0; width: 100%; }
+  .dialog-body h2 { margin: 10px 0 8px; font-size: 17px; line-height: 1.45; overflow-wrap: anywhere; }
+  .dialog-desc { line-height: 1.75; overflow-wrap: anywhere; }
+  .dialog-tags { gap: 6px; }
+  .dialog-langs-label { white-space: normal; }
+  .dialog-footer .el-button { margin-left: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .lang-chip { transition: none; }
   .lang-chip.active { transform: none; }

@@ -198,6 +198,13 @@ function open() {
   background: #fffdf7;
   font-size: 12px;
 }
+@media (max-width: 768px) {
+  .support-pin { padding: 14px 8px 10px; }
+  .support-entry { min-height: 56px; padding: 14px 10px 10px; gap: 8px; }
+  .se-info { min-width: 0; }
+  .se-sub, .se-preview { min-width: 0; }
+  .se-go { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .support-entry { transition: none; }
   .support-pin-label { transform: none; }

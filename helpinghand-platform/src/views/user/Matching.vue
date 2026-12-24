@@ -902,4 +902,38 @@ html[lang='en-US'] .config-form :deep(.el-form-item__label) {
   .config-column { grid-template-columns: 1fr; }
   .summary-metrics { grid-template-columns: repeat(2, 1fr); }
 }
+@media (max-width: 768px) {
+  .config-column, .result-column { min-width: 0; }
+  .config-card { padding: 14px 12px; overflow-wrap: anywhere; }
+  .config-form :deep(.el-slider) { margin: 0 6px; }
+  .result-head { flex-wrap: wrap; gap: 8px; }
+  .result-head h2 { font-size: var(--text-md); }
+  .summary-metrics { padding: 12px 10px; gap: 8px; }
+  .summary-metrics div { min-width: 0; }
+  .summary-metrics span { overflow-wrap: anywhere; }
+  .summary-meta { gap: 8px; }
+  .summary-langs-label { white-space: normal; }
+  .notes { padding: 12px; }
+  .tips { padding: 12px 11px; }
+  .tips li { overflow-wrap: anywhere; }
+  .matching-progress { padding: 16px 12px; }
+  .progress-head { flex-wrap: wrap; gap: 8px; }
+  .progress-head > div { flex: 1 1 140px; min-width: 0; }
+  .progress-value { margin-left: 0; font-size: var(--text-lg); }
+  .placeholder-card { padding: 36px 14px; }
+  .match-map { height: 210px; border-width: 5px; }
+  .match-map .ring-3 { width: 210px; height: 210px; }
+  .match-map .ring-2 { width: 148px; height: 148px; }
+  .map-tag { font-size: 9px; padding: 1px 5px; }
+  .tag-1 { left: 12%; top: 24%; }
+  .tag-2 { right: 8%; top: 60%; }
+  .tag-3 { left: 58%; top: 14%; }
+  .map-caption {
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 16px);
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+}
 </style>

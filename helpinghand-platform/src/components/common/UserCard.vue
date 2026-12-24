@@ -178,4 +178,23 @@ html[lang='en-US'] .meta span {
   .user-card { flex-direction: column; }
   .user-side { width: 100%; padding-left: 0; border-left: 0; border-top: 1px solid var(--color-border-soft); padding-top: 14px; }
 }
+@media (max-width: 768px) {
+  .user-card {
+    gap: 14px;
+    padding: 14px 12px;
+    overflow-wrap: anywhere;
+  }
+  .best-flag { left: 10px; }
+  .user-main { gap: 10px; }
+  .user-name { gap: 6px; }
+  .meta { gap: 8px 12px; }
+  .user-side { padding-top: 12px; gap: 10px; }
+  .side-actions { flex-wrap: wrap; gap: 8px; }
+  .side-actions .el-button {
+    flex: 1 1 120px;
+    min-height: 44px;
+    margin-left: 0 !important;
+    white-space: normal;
+  }
+}
 </style>

@@ -578,12 +578,28 @@ html[lang='en-US'] .match-hint {
   cursor: pointer;
 }
 
+@media (max-width: 768px) {
+  /* 内联雷达环按视口收窄，320px 下也不会撑出横向滚动 */
+  .match-core.inline { min-height: 240px; padding: 10px 0 6px; }
+  .match-core.inline .ring-1 { width: 176px; height: 176px; }
+  .match-core.inline .ring-2 { width: 250px; height: 250px; }
+  .match-core.inline .ring-3 { display: none; }
+  .match-hint { font-size: 13px; padding: 0 8px; }
+}
+
 @media (max-width: 640px) {
   .match-core { padding: 26px 10px; }
   .match-btn { width: 140px; height: 140px; }
   .btn-label { font-size: 15px; }
   .ring-3, .corner-tag { display: none; }
   .task-slip { width: 132px; margin-left: -66px; }
+}
+
+@media (max-width: 360px) {
+  .match-btn { width: 132px; height: 132px; }
+  .btn-icon { font-size: 26px; }
+  .btn-label { font-size: 14px; }
+  .match-actions { flex-wrap: wrap; justify-content: center; }
 }
 
 /* 尊重减少动态效果：关闭旋转/脉冲/飘动，仅保留静态展示 */

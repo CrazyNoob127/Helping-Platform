@@ -541,4 +541,40 @@ onMounted(async () => {
   .stats-grid, .form-row { grid-template-columns: 1fr; }
   .panel { padding: 16px; }
 }
+/* 移动端：卡片/表单单列、长文本换行、按钮与返回入口保持 44px 触控 */
+@media (max-width: 768px) {
+  .profile-hero { padding: 16px 12px; gap: 16px; }
+  .hero-main { align-items: flex-start; gap: 12px; min-width: 0; }
+  .hero-info { min-width: 0; overflow-wrap: anywhere; }
+  .hero-info h2 { font-size: var(--text-md); }
+  .hero-meta { gap: 8px; }
+  .hero-langs-label { white-space: normal; }
+  .panel { padding: 14px 12px; }
+  .panel-head { flex-wrap: wrap; gap: 6px; }
+  .panel-head h3 { font-size: var(--text-md); }
+  .panel-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 4px;
+  }
+  .profile-form :deep(.el-form-item) { min-width: 0; }
+  .form-actions { flex-wrap: wrap; }
+  .form-actions .el-button {
+    flex: 1 1 120px;
+    margin-left: 0 !important;
+    white-space: normal;
+  }
+  .history-item { flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+  .history-main { min-width: 0; overflow-wrap: anywhere; }
+  .history-right { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .review-item { min-width: 0; }
+  .review-main { flex: 1; min-width: 0; }
+  .review-top time { margin-left: 0; }
+  .review-main p { overflow-wrap: anywhere; }
+  .setting-item { gap: 10px; }
+  .setting-item > div { min-width: 0; overflow-wrap: anywhere; }
+  .safety-list { overflow-wrap: anywhere; }
+  .credit-panel p { overflow-wrap: anywhere; }
+}
 </style>

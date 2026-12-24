@@ -311,3 +311,261 @@ html[lang='en-US'] { --required-suffix: ' (required)'; }
     --layout-gutter: 24px;
   }
 }
+
+/* ==========================================================================
+   全站移动端基线（仅 max-width: 768px 生效，桌面端 > 768px 完全不受影响）
+   目标：防 iOS 聚焦缩放、触控目标 ≥ 44px、弹窗/描述表/分页在窄屏可用、
+   长内容可换行、安全区适配；视觉仍保持暖色拼贴。
+   ========================================================================== */
+@media (max-width: 768px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  img,
+  video,
+  canvas {
+    max-width: 100%;
+    height: auto;
+  }
+  .page-wrap,
+  .user-main > *,
+  .section-block,
+  .table-card,
+  .filter-bar {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .section-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .section-head h2 {
+    overflow-wrap: anywhere;
+  }
+
+  /* iOS 输入框字号 ≥ 16px，避免聚焦时页面自动放大 */
+  .el-input__inner,
+  .el-textarea__inner,
+  .el-select__wrapper,
+  .el-input-number .el-input__inner,
+  .el-date-editor .el-input__inner {
+    font-size: 16px !important;
+  }
+  .el-input__inner::placeholder,
+  .el-textarea__inner::placeholder {
+    font-size: 16px;
+  }
+  .el-input__wrapper {
+    min-height: 44px;
+  }
+  .el-textarea__inner {
+    line-height: 1.6;
+  }
+  .el-select-dropdown__item {
+    min-height: 44px;
+    line-height: 44px;
+    font-size: 16px;
+  }
+  .el-select-popper,
+  .el-popper.is-light {
+    max-width: calc(100vw - 24px) !important;
+  }
+  .el-checkbox,
+  .el-radio {
+    min-height: 44px;
+  }
+
+  /* 触控目标 ≥ 44px（!important 用于压过各页面 scoped 里的紧凑尺寸，仅移动端生效） */
+  .el-button {
+    min-height: 44px !important;
+    min-width: 44px;
+  }
+  :where(.chip, .category-chip, .tab-chip, .category-tab, .lang-chip, .quick-replies button) {
+    min-height: 44px !important;
+    min-width: 44px;
+  }
+  .el-input-number {
+    height: 44px !important;
+    min-height: 44px;
+  }
+  .el-input-number__decrease,
+  .el-input-number__increase {
+    width: 44px !important;
+    height: 44px !important;
+    line-height: 44px;
+  }
+  .el-message {
+    max-width: calc(100vw - 24px) !important;
+    word-break: break-word;
+  }
+
+  /* 弹窗：宽度贴合视口、内部滚动、底部避开安全区；不影响任何桌面弹窗 */
+  .el-overlay-dialog {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .el-dialog {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: calc(100dvh - 24px);
+    margin: 12px auto !important;
+    display: flex;
+    flex-direction: column;
+    border-radius: 16px;
+    box-sizing: border-box;
+  }
+  .el-dialog__header {
+    flex: 0 0 auto;
+    padding: 16px 48px 12px 16px !important;
+  }
+  .el-dialog__headerbtn {
+    top: 4px;
+    right: 4px;
+    width: 44px;
+    height: 44px;
+  }
+  .el-dialog__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px !important;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .el-dialog__footer {
+    flex: 0 0 auto;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom)) !important;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .el-dialog__footer > * {
+    margin-left: 0 !important;
+  }
+  .el-dialog__footer .el-button {
+    flex: 1 1 auto;
+  }
+  .el-dialog__footer > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    width: 100%;
+  }
+  .el-dialog__footer > div .el-button + .el-button {
+    margin-left: 0;
+  }
+  .el-dialog.is-align-center {
+    margin: auto !important;
+  }
+  .el-dialog.collage-dialog .el-dialog__header {
+    padding: 16px 48px 12px 16px !important;
+  }
+  .el-dialog.collage-dialog .el-dialog__title {
+    font-size: 17px;
+    line-height: 1.4;
+  }
+  .el-dialog.collage-dialog .el-dialog__body {
+    padding: 16px !important;
+  }
+  .el-dialog.collage-dialog .el-dialog__footer {
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom)) !important;
+  }
+
+  /* 描述列表：窄屏改为两列标签/值纵向堆叠，不产生横向溢出 */
+  .el-descriptions__body {
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+    overflow: hidden;
+    width: 100%;
+  }
+  .el-descriptions__body .el-descriptions__table {
+    display: block;
+    width: 100% !important;
+    border: 0 !important;
+  }
+  .el-descriptions__table tbody {
+    display: block;
+    width: 100%;
+  }
+  .el-descriptions__table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 88px) minmax(0, 1fr);
+  }
+  .el-descriptions__table td.el-descriptions__cell {
+    display: block;
+    width: auto !important;
+    min-width: 0 !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--el-border-color-lighter) !important;
+    border-right: 1px solid var(--el-border-color-lighter) !important;
+    padding: 8px 8px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .el-descriptions__table td.el-descriptions__cell:nth-child(odd) {
+    background: var(--el-fill-color-light);
+    color: var(--color-text-muted);
+  }
+  .el-descriptions__table tr:last-child td.el-descriptions__cell {
+    border-bottom: 0 !important;
+  }
+  .el-descriptions__table td.el-descriptions__cell:nth-child(even) {
+    border-right: 0 !important;
+  }
+
+  /* 分页：窄屏允许换行并隐藏跳页输入，避免挤压溢出 */
+  .el-pagination {
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    row-gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .el-pagination__total {
+    width: 100% !important;
+    min-width: 0;
+    max-width: 100%;
+    justify-content: center;
+    height: auto !important;
+    line-height: 1.5;
+    white-space: normal;
+  }
+  .el-pagination__jump {
+    display: none;
+  }
+  .el-pagination .el-pager {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .el-pagination .el-pager li {
+    margin: 0 2px;
+  }
+  .el-pagination .btn-prev,
+  .el-pagination .btn-next,
+  .el-pagination .el-pager li {
+    min-width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
+  .el-pagination .btn-prev,
+  .el-pagination .btn-next {
+    flex-shrink: 0;
+  }
+
+  /* 移动端减少高耗装饰：模糊与重阴影降级，保留纸感 */
+  .login-mobile-header {
+    backdrop-filter: none;
+  }
+}

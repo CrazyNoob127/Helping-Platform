@@ -193,10 +193,15 @@ const safeText = computed(() => props.text || '')
   font-size: var(--text-xs);
   line-height: 1.6;
 }
+@media (max-width: 768px) {
+  .recognized-note { padding: 12px 11px 13px; min-width: 0; }
+  .note-head { gap: 6px; }
+  .note-actions { gap: 8px; }
+  .note-btn { min-height: 44px; padding: 6px 10px; }
+  .note-text { font-size: var(--text-base); line-height: 1.75; }
+}
 @media (max-width: 480px) {
-  .note-btn {
-    min-height: 40px;
-  }
+  .note-btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .note-btn { transition: none; }

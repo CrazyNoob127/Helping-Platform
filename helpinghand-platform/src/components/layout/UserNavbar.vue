@@ -436,6 +436,9 @@ html[lang='en-US'] .nav-links {
 .mobile-brand {
   flex: 1 1 0;
   min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
   overflow: hidden;
   text-decoration: none;
 }

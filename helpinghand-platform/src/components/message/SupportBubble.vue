@@ -238,9 +238,14 @@ async function copy() {
 @keyframes sb-blink {
   to { visibility: hidden; }
 }
-@media (max-width: 480px) {
+@media (max-width: 768px) {
   .support-bubble { max-width: 94%; }
-  .sb-copy { min-height: 32px; }
+  .sb-copy { min-height: 44px; padding: 4px 10px; font-size: 11px; }
+  .sb-bubble { min-width: 0; }
+  .sb-text { overflow-wrap: anywhere; word-break: break-word; }
+}
+@media (max-width: 480px) {
+  .support-bubble { max-width: 96%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sb-cursor { animation: none; }

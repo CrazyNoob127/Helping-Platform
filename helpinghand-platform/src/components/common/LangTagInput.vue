@@ -284,6 +284,25 @@ function pick(tag: string) {
 }
 .lt-feedback.error { color: var(--color-danger); font-weight: 700; }
 
+@media (max-width: 768px) {
+  .lt-tag { transform: none; padding: 3px 3px 3px 10px; }
+  .lt-tag:nth-child(even) { transform: none; }
+  .lt-tag { max-width: 100%; }
+  .lt-remove {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
+  }
+  /* 视觉 32px，触控热区扩到 44px */
+  .lt-remove::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+  .lt-suggest-chip { min-height: 44px; padding: 8px 12px; }
+}
+
 @media (max-width: 640px) {
   .lt-tag { transform: none; }
   .lt-tag-text { max-width: 8.5em; }

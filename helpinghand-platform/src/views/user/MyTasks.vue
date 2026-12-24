@@ -259,6 +259,45 @@ onMounted(async () => {
         </el-table>
       </div>
 
+      <!-- 移动端卡片列表：替代宽表格（桌面端隐藏，不影响原有表格布局） -->
+      <div v-if="filteredRows.length" class="mobile-task-list">
+        <article v-for="row in filteredRows" :key="row.task.id" class="mobile-task-card">
+          <div class="mtc-top">
+            <el-tag size="small" effect="plain" :type="row.role === 'published' ? 'primary' : 'success'">
+              {{ row.role === 'published' ? t('myTasks.rolePublished') : t('myTasks.roleAccepted') }}
+            </el-tag>
+            <StatusTag :status="row.task.status" />
+          </div>
+          <button
+            type="button"
+            class="task-cell"
+            :aria-label="t('myTasks.taskCellAria', { title: row.task.title, id: row.task.id })"
+            @click="openDetail(row.task)"
+          >
+            <strong>{{ row.task.title }}</strong>
+            <span>{{ row.task.id }} · {{ enumLabel(row.task.category, 'category') }}</span>
+          </button>
+          <div class="mtc-meta">
+            <span><el-icon aria-hidden="true"><Location /></el-icon><span class="sr-only">{{ t('myTasks.regionSr') }}</span>{{ localizeLocation(row.task.location) }} · {{ row.task.distance }}</span>
+            <span><el-icon aria-hidden="true"><Clock /></el-icon>{{ localizeDeadline(row.task.deadline) }}</span>
+          </div>
+          <LangTags :tags="row.task.langTags" :max="3" show-empty size="xs" :prefix-sr="t('task.languagePrefix')" />
+          <div class="mtc-foot">
+            <span class="amount">{{ formatMoney(row.task.reward) }}</span>
+            <div class="row-actions">
+              <el-button link type="primary" :aria-label="t('myTasks.detailAria', { title: row.task.title })" @click="openDetail(row.task)">{{ t('myTasks.actionDetail') }}</el-button>
+              <template v-if="row.role === 'accepted' && row.task.status !== '已完成'">
+                <el-button link type="success" :aria-label="t('myTasks.finishAria', { title: row.task.title })" @click="askFinish(row.task)">{{ t('myTasks.actionFinish') }}</el-button>
+                <el-button link type="danger" :aria-label="t('myTasks.quitAria', { title: row.task.title })" @click="askQuit(row.task)">{{ t('myTasks.actionQuit') }}</el-button>
+              </template>
+              <el-button v-else link :aria-label="t('myTasks.contactAria', { title: row.task.title })" @click="router.push('/messages')">
+                <el-icon aria-hidden="true"><ChatDotRound /></el-icon> {{ t('myTasks.actionContact') }}
+              </el-button>
+            </div>
+          </div>
+        </article>
+      </div>
+
       <EmptyState
         v-else
         :title="activeTab === 'published' ? t('myTasks.emptyTitlePublished') : t('myTasks.emptyTitleDefault')"
@@ -386,5 +425,64 @@ onMounted(async () => {
 @media (max-width: 900px) {
   .stats-grid { grid-template-columns: 1fr; }
   .table-card { padding: 4px 12px 16px; }
+}
+.mobile-task-list { display: none; }
+@media (max-width: 768px) {
+  .table-card { padding: 4px 10px 14px; }
+  .tabs-row { gap: 7px; }
+  .tab-chip { padding: 8px 11px; }
+  .table-wrap { display: none; }
+  .mobile-task-list {
+    display: grid;
+    gap: 12px;
+    padding-top: 10px;
+  }
+  .mobile-task-card {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+    padding: 13px 12px;
+    border: 1.5px solid #e3d2b4;
+    border-radius: 14px;
+    background: #fffdf7;
+    box-shadow: var(--shadow-sm);
+    overflow-wrap: anywhere;
+  }
+  .mtc-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .mobile-task-card .task-cell { padding: 2px 0; text-align: left; }
+  .mobile-task-card .task-cell strong { font-size: var(--text-md); line-height: 1.45; }
+  .mtc-meta {
+    display: grid;
+    gap: 5px;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+  .mtc-meta span { display: flex; align-items: flex-start; gap: 5px; min-width: 0; }
+  .mtc-meta .el-icon { margin-top: 2px; flex-shrink: 0; }
+  .mtc-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 9px;
+    border-top: 1px solid var(--color-border-soft);
+  }
+  .mtc-foot .amount { font-size: var(--text-md); }
+  .mtc-foot .row-actions { flex-wrap: wrap; gap: 2px 4px; justify-content: flex-end; }
+  .mtc-foot .row-actions .el-button { margin-left: 0; min-height: 44px; padding: 8px 6px; }
+  .detail-head { flex-wrap: wrap; gap: 6px; }
+  .detail-id { margin-left: 0; width: 100%; }
+  .detail-body h3 { font-size: 17px; line-height: 1.45; overflow-wrap: anywhere; }
+  .detail-desc { overflow-wrap: anywhere; }
+  .detail-footer .el-button { margin-left: 0; }
 }
 </style>

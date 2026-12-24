@@ -1658,6 +1658,30 @@ onBeforeUnmount(() => {
   .form-bottom { line-height: 1.7; }
 }
 
+@media (max-width: 420px) {
+  .demo-credentials { grid-template-columns: 1fr; }
+}
+
+/* 移动端补充：弹窗内滚动、登录卡片不溢出、触控与长文本安全 */
+@media (max-width: 768px) {
+  .entry-board { max-width: 100%; overflow-wrap: anywhere; }
+  .entry-login-button.el-button { min-height: 56px; white-space: normal; height: auto; }
+  .login-modal-overlay { padding: 12px; }
+  .login-modal-card {
+    width: min(420px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+  .modal-body {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .login-modal-card .el-button { min-height: 44px; }
+  .mode-btn { min-height: 44px; }
+  .demo-box-head button { min-height: 44px; }
+  .entry-actions .el-button { margin-left: 0; }
+}
+
 /* 尊重减少动态效果偏好 */
 @media (prefers-reduced-motion: reduce) {
   .login-modal-fade-enter-active, .login-modal-fade-leave-active,

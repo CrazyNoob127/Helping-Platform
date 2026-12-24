@@ -1709,6 +1709,11 @@ onBeforeUnmount(() => {
 
 /* ===================== 响应式：窄屏 / 200% 缩放自动重排 ===================== */
 @media (max-width: 600px) {
+  .ap-main {
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
   .ap-choices {
     grid-template-columns: 1fr;
   }
@@ -1726,10 +1731,19 @@ onBeforeUnmount(() => {
   .ap-action-btn,
   .ap-actions > button {
     flex: 1 1 100%;
+    min-height: 54px;
   }
+  .ap-voice-btn :deep(.voice-rec),
+  .ap-voice-btn :deep(.voice-btn) {
+    width: 100%;
+  }
+  .ap-voice-btn :deep(.voice-btn) { min-height: 54px; }
   .ap-details > summary {
     font-size: 17px;
   }
+  .ap-h1 { font-size: clamp(24px, 7vw, 34px); }
+  .ap-card { padding: 14px 12px; }
+  .ap-query .ap-actions > button { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -572,4 +572,31 @@ html[lang='en-US'] .card-head p {
   .preview-card { grid-row: auto; }
   .form-card { padding: 18px 16px; }
 }
+/* 移动端：表单控件占满宽度、提交按钮全宽放在表单末尾、长内容可换行 */
+@media (max-width: 768px) {
+  .form-card { padding: 16px 12px; }
+  .publish-form :deep(.el-form-item) { min-width: 0; }
+  .publish-form :deep(.el-form-item__label) { line-height: 1.5; }
+  .publish-form :deep(.el-date-editor.el-input),
+  .publish-form :deep(.el-date-editor.el-input__wrapper),
+  .publish-form :deep(.el-input-number) { width: 100% !important; }
+  .publish-form :deep(.el-radio-group) { flex-wrap: wrap; }
+  .preview-card, .tips-card, .capacity-card { padding: 14px 12px; overflow-wrap: anywhere; }
+  .preview-head { flex-wrap: wrap; }
+  .preview-foot { flex-wrap: wrap; }
+  .preview-publisher { min-width: 0; overflow-wrap: anywhere; }
+  .preview-lang-label { white-space: normal; }
+  .form-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .form-actions .el-button {
+    width: 100%;
+    min-height: 48px;
+    margin-left: 0 !important;
+    white-space: normal;
+  }
+  .form-actions .el-button--primary { min-width: 0; }
+}
 </style>

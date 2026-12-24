@@ -106,4 +106,30 @@ p {
   .page-header { flex-direction: column; align-items: flex-start; }
   .header-actions { width: 100%; flex-wrap: wrap; }
 }
+@media (max-width: 768px) {
+  .page-header { gap: 12px; }
+  h1 { font-size: clamp(22px, 6.2vw, 28px); line-height: 1.35; overflow-wrap: anywhere; }
+  .breadcrumb a {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 6px;
+  }
+  /* 视觉保持紧凑，热区扩至 ≥44px */
+  .breadcrumb a::after {
+    content: '';
+    position: absolute;
+    inset: -6px -4px;
+  }
+  .header-actions { gap: 8px; }
+  .header-actions .el-button {
+    margin-left: 0 !important;
+    min-height: 44px;
+    white-space: normal;
+    max-width: 100%;
+  }
+}
 </style>

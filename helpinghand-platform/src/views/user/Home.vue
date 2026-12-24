@@ -636,6 +636,110 @@ html[lang='en-US'] .welcome-actions :deep(.el-button) {
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  .hot-desc { -webkit-line-clamp: 2; }
+  .hot-meta { white-space: normal; overflow: visible; text-overflow: clip; }
   .hot-reward { font-size: var(--text-md); }
+}
+
+/* 移动端（≤768px）：英雄区纵向紧凑、贴纸卡改为静态不遮挡匹配按钮、统计 2×2/3 列展示 */
+@media (max-width: 768px) {
+  .home-page { gap: 20px; }
+  .home-hero {
+    padding: 20px 16px 16px;
+    gap: 6px;
+    border-radius: 16px;
+  }
+  .welcome-label {
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 9px;
+    letter-spacing: 1px;
+    line-height: 1.5;
+  }
+  .welcome-content h1 {
+    margin: 12px 0 6px;
+    font-size: clamp(22px, 6.4vw, 30px);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .welcome-content p { font-size: var(--text-base); line-height: 1.65; }
+  .welcome-actions {
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .welcome-actions .el-button {
+    flex: 1 1 140px;
+    margin-left: 0;
+    height: auto;
+    min-height: 46px;
+    padding: 10px 14px;
+    white-space: normal;
+  }
+  .hero-sellpoints { gap: 8px; margin-top: 12px; }
+  .hero-sellpoints .sell { font-size: 10px; padding: 4px 9px; max-width: 100%; }
+  /* 原 ≤900 隐藏统计；手机端恢复为可换行网格，避免信息丢失 */
+  .welcome-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .welcome-metrics div {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    padding: 8px 9px;
+    border: 1.5px dashed #d8c39e;
+    border-radius: 10px;
+    background: rgba(255, 253, 247, 0.72);
+  }
+  .welcome-metrics strong { font-size: var(--text-lg); line-height: 1.2; }
+  .welcome-metrics span { font-size: 10px; line-height: 1.35; overflow-wrap: anywhere; }
+  .welcome-metrics i { display: none; }
+
+  .hero-match {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 4px;
+  }
+  /* 贴纸卡改为正常文档流，绝不再绝对定位压住圆形匹配按钮 */
+  .hero-illustration {
+    position: static;
+    width: auto;
+    max-width: 240px;
+    margin: 12px auto 2px;
+    padding: 8px 12px;
+    flex-direction: row;
+    gap: 8px;
+    transform: none;
+    box-shadow: 2px 2px 0 rgba(42, 27, 18, 0.12);
+  }
+  .illustration-icon { font-size: 20px; }
+  .hero-illustration strong { font-size: var(--text-base); }
+  .hero-illustration span { font-size: 8px; letter-spacing: 1.2px; }
+  /* 飘动纸条在窄屏隐藏，避免超出视口与遮挡 */
+  .floating-note { display: none; }
+
+  .home-columns { gap: 14px; }
+  .panel { padding: 16px 14px; }
+  .hot-item { min-height: 84px; }
+  .timeline-item time,
+  .announcement-item time { flex-shrink: 0; }
+  .demo-footnote {
+    flex-wrap: wrap;
+    text-align: center;
+    line-height: 1.6;
+    padding: 0 6px;
+  }
+}
+
+@media (max-width: 480px) {
+  .welcome-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .welcome-metrics div:last-of-type { grid-column: 1 / -1; }
+  .hero-sellpoints .sell { width: 100%; justify-content: center; }
 }
 </style>

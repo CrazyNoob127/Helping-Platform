@@ -557,13 +557,24 @@ watch(text, () => {
   opacity: 0.55;
   cursor: not-allowed;
 }
+@media (max-width: 768px) {
+  .lang-recognizer { min-width: 0; }
+  .lr-toolbar { gap: 8px; }
+  .lr-retry { min-height: 44px; }
+  .lr-error > span { flex-basis: 100%; }
+}
 @media (max-width: 480px) {
   .lang-recognizer {
     padding: 12px;
   }
-  .lr-toolbar > * {
-    flex: 1 1 140px;
+  .lr-toolbar {
+    flex-direction: column;
+    align-items: stretch;
   }
+  .lr-toolbar > * { flex: 1 1 100%; }
+  .lr-toolbar :deep(.voice-rec),
+  .lr-toolbar :deep(.voice-btn) { width: 100%; }
+  .lr-upload, .lr-run { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lr-run,

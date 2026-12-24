@@ -628,4 +628,46 @@ watch(currentLocale, () => {
   .input-row { flex-direction: column; align-items: stretch; }
   .send-button { height: 38px; width: 100%; }
 }
+/* 移动端：消息单列、会话删除按钮 44px、聊天气泡长文本换行、底部输入避让安全区 */
+@media (max-width: 768px) {
+  .chat-layout { border-radius: 14px; }
+  .conversation-item {
+    min-height: 56px;
+    padding: 12px 48px 12px 11px;
+  }
+  .conversation-top { flex-wrap: wrap; gap: 4px 8px; }
+  .conv-delete {
+    right: 4px;
+    bottom: 6px;
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
+    opacity: 1;
+  }
+  .chat-header { padding: 12px 12px; gap: 8px; }
+  .chat-user { min-width: 0; }
+  .chat-user > div { min-width: 0; }
+  .chat-user strong,
+  .chat-user span { overflow-wrap: anywhere; }
+  .chat-actions { gap: 6px; }
+  .chat-actions .el-button { min-height: 44px; margin-left: 0; padding: 8px 10px; }
+  .chat-body {
+    max-height: 55dvh;
+    padding: 14px 10px;
+    overscroll-behavior: contain;
+  }
+  .message-row { max-width: 90%; gap: 6px; }
+  .bubble {
+    padding: 9px 11px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .chat-footer {
+    padding: 10px 10px calc(12px + env(safe-area-inset-bottom));
+  }
+  .quick-replies button { padding: 8px 11px; }
+  .input-row { gap: 8px; }
+  .send-button { height: auto; min-height: 46px; margin-left: 0 !important; }
+  .system-tip { overflow-wrap: anywhere; }
+}
 </style>

@@ -61,4 +61,14 @@ p { margin: 0; max-width: 420px; color: var(--color-text-muted); font-size: var(
 .empty-actions { display: flex; gap: 10px; margin-top: 10px; }
 .is-sm { padding: 28px 18px; }
 .is-sm .empty-icon { width: 42px; height: 42px; font-size: 19px; }
+@media (max-width: 768px) {
+  .empty-state { padding: 32px 14px; overflow-wrap: anywhere; }
+  .empty-state.is-sm { padding: 24px 12px; }
+  .empty-actions { flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 100%; }
+  .empty-actions .el-button {
+    margin-left: 0 !important;
+    min-height: 44px;
+    white-space: normal;
+  }
+}
 </style>
