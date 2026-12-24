@@ -24,6 +24,7 @@ import { enumLabel } from '../../i18n/enums'
 import { localizeDeadline, localizeLocation, localizeSkill } from '../../i18n/data'
 import { formatNumber } from '../../utils/locale-format'
 import { matchedLangTags } from '../../utils/lang-tags'
+import { clearHomeMatchSnapshot, readHomeMatchSnapshot, type HomeMatchSnapshot } from '../../utils/homeMatch'
 
 const router = useRouter()
 const taskStore = useTaskStore()
@@ -325,6 +326,40 @@ watch(currentLocale, () => {
   void refreshLocalizedReasons()
 })
 
+/** 接收首页「一键智能匹配」的结果快照，保证 /matching 打开即展示同一批候选人与条件 */
+function applyHomeMatchSnapshot(snapshot: HomeMatchSnapshot) {
+  if (snapshot.taskId && taskStore.tasks.some((task) => task.id === snapshot.taskId)) {
+    taskId.value = snapshot.taskId
+  }
+  maxDistance.value = snapshot.maxDistance || 3
+  langTouched.value = true
+  langTags.value = [...snapshot.langTags]
+  matchCost.value = snapshot.costMs
+
+  // 首页请求尚未返回或失败时，自动按同一条件在匹配页重跑一次
+  if (!snapshot.result) {
+    void startMatching()
+    return
+  }
+
+  searched.value = true
+  matching.value = false
+  stage.value = stages.value.length - 1
+  progress.value = 100
+  matchLangNote.value = snapshot.result.langMatchNote || (langTags.value.length ? langConditionText.value : '')
+  results.value = snapshot.result.candidates
+    .map((item) => mapCandidate(item))
+    .filter(matchesFilters)
+
+  if (results.value.length) {
+    if (langTags.value.length) say('matching.announceDoneLang', { n: results.value.length, tags: langTags.value.join(' / ') })
+    else say('matching.announceDone', { n: results.value.length })
+  } else {
+    say('matching.announceNone')
+  }
+  nextTick(() => scrollToResults())
+}
+
 onMounted(async () => {
   try {
     await taskStore.loadTasks()
@@ -373,6 +408,13 @@ onMounted(async () => {
     if (list.length) categoryOptions.value = list.map((item) => item.name)
   } catch {
     // 保留默认分类
+  }
+
+  // 从首页「查看匹配结果」进入时，应用首页已生成的条件与候选人结果
+  const homeSnapshot = readHomeMatchSnapshot()
+  if (homeSnapshot) {
+    clearHomeMatchSnapshot()
+    applyHomeMatchSnapshot(homeSnapshot)
   }
 })
 

@@ -4,8 +4,13 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { tList } from '@/i18n'
 import { Aim, Check, ArrowRight } from '@element-plus/icons-vue'
+import { useTaskStore } from '../../stores/task'
+import { runMatch } from '../../api/match'
+import { fetchCurrentUser } from '../../api/user'
+import { saveHomeMatchSnapshot, type HomeMatchSnapshot } from '../../utils/homeMatch'
 
 const router = useRouter()
+const taskStore = useTaskStore()
 const { t } = useI18n()
 
 defineProps<{ inline?: boolean }>()
@@ -17,6 +22,11 @@ const seconds = ref(0)
 const found = ref(0)
 const stopped = ref(false)
 const reducedMotion = ref(false)
+const viewingResults = ref(false)
+
+let requestSeq = 0
+let homeMatchPromise: Promise<HomeMatchSnapshot | null> | null = null
+let homeSnapshot: HomeMatchSnapshot | null = null
 
 let motionQuery: MediaQueryList | undefined
 
@@ -122,8 +132,56 @@ function clearTimers() {
   }
 }
 
+async function requestHomeMatch(seq: number): Promise<HomeMatchSnapshot | null> {
+  if (!taskStore.tasks.length) {
+    await taskStore.loadTasks().catch(() => {})
+  }
+  const task = taskStore.tasks[0]
+  if (!task) return null
+
+  let profileLangs: string[] = []
+  try {
+    const me = await fetchCurrentUser()
+    profileLangs = ((me as unknown as { langTags?: string[] }).langTags ?? []).filter(Boolean)
+  } catch {
+    // 未登录或接口不可用时回退到任务语言要求
+  }
+  const langTags = profileLangs.length
+    ? profileLangs
+    : [...(task.langTags ?? [])].filter(Boolean)
+  const base: HomeMatchSnapshot = {
+    taskId: task.id,
+    maxDistance: 3,
+    langTags,
+    result: null,
+    costMs: null,
+    createdAt: Date.now()
+  }
+
+  try {
+    const apiStart = Date.now()
+    const result = await runMatch(task.id, 3, langTags)
+    if (seq !== requestSeq) return homeSnapshot
+    const snapshot: HomeMatchSnapshot = {
+      ...base,
+      result,
+      costMs: Date.now() - apiStart
+    }
+    homeSnapshot = snapshot
+    if (phase.value === 'done' && !stopped.value) {
+      found.value = result.candidates.length
+    }
+    return snapshot
+  } catch {
+    if (seq === requestSeq) homeSnapshot = base
+    return base
+  }
+}
+
 function start() {
   if (phase.value === 'matching') return
+  requestSeq += 1
+  homeSnapshot = null
   phase.value = 'matching'
   stopped.value = false
   seconds.value = 0
@@ -131,6 +189,7 @@ function start() {
   slips.value = []
   midpointAnnounced = false
   say('matchCore.announceStart')
+  homeMatchPromise = requestHomeMatch(requestSeq)
 
   if (!reducedMotion.value) {
     for (let i = 0; i < 6; i += 1) spawnSlip()
@@ -161,13 +220,25 @@ function finish() {
   clearTimers()
   stopped.value = false
   phase.value = 'done'
-  found.value = 12
+  const matchCount = homeSnapshot?.result?.candidates.length
+  found.value = typeof matchCount === 'number' ? matchCount : 12
   slips.value = []
-  say('matchCore.announceFinish')
+  say('matchCore.announceFinish', { n: found.value })
+  // 接口晚于 5 秒返回时，用真实候选人数刷新首页计数，保证与匹配页一致
+  if (!homeSnapshot) {
+    void homeMatchPromise?.then((snapshot) => {
+      if (snapshot?.result && phase.value === 'done' && !stopped.value) {
+        found.value = snapshot.result.candidates.length
+      }
+    })
+  }
 }
 
 function restart() {
   clearTimers()
+  requestSeq += 1
+  homeSnapshot = null
+  homeMatchPromise = null
   phase.value = 'idle'
   seconds.value = 0
   found.value = 0
@@ -176,8 +247,37 @@ function restart() {
   say('matchCore.announceReset')
 }
 
-function viewResults() {
-  router.push('/matching')
+async function viewResults() {
+  if (viewingResults.value) return
+  viewingResults.value = true
+  try {
+    let snapshot = homeSnapshot
+    if (!snapshot && homeMatchPromise) {
+      snapshot = await Promise.race([
+        homeMatchPromise,
+        new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 3000))
+      ])
+    }
+    if (!snapshot) {
+      const task = taskStore.tasks[0]
+      if (!task) {
+        await router.push({ path: '/matching', query: { from: 'home' } })
+        return
+      }
+      snapshot = {
+        taskId: task.id,
+        maxDistance: 3,
+        langTags: [...(task.langTags ?? [])].filter(Boolean),
+        result: null,
+        costMs: null,
+        createdAt: Date.now()
+      }
+    }
+    saveHomeMatchSnapshot(snapshot)
+    await router.push({ path: '/matching', query: { from: 'home' } })
+  } finally {
+    viewingResults.value = false
+  }
 }
 
 const timeText = computed(() => `00:${String(seconds.value).padStart(2, '0')}`)
@@ -185,7 +285,7 @@ const timeText = computed(() => `00:${String(seconds.value).padStart(2, '0')}`)
 const hintText = computed(() => {
   if (phase.value === 'matching') return t('matchCore.hintMatching', { n: found.value })
   if (phase.value === 'done') {
-    return stopped.value ? t('matchCore.hintStopped', { n: found.value }) : t('matchCore.hintDone')
+    return stopped.value ? t('matchCore.hintStopped', { n: found.value }) : t('matchCore.hintDone', { n: found.value })
   }
   return t('matchCore.hintIdle')
 })
@@ -286,7 +386,12 @@ const matchButtonLabel = computed(() => {
           {{ t('matchCore.stop') }}
         </button>
         <template v-else-if="phase === 'done'">
-          <button type="button" class="result-btn btn-sticker btn-sticker--sm" @click="viewResults">
+          <button
+            type="button"
+            class="result-btn btn-sticker btn-sticker--sm"
+            :disabled="viewingResults"
+            @click="viewResults"
+          >
             {{ t('matchCore.viewResults') }}
             <el-icon aria-hidden="true"><ArrowRight /></el-icon>
           </button>
