@@ -449,6 +449,15 @@ onBeforeUnmount(() => {
     <a class="skip-link" href="#accessible-entry">{{ t('accessible.skipToEntry') }}</a>
     <!-- 页面唯一 h1：视觉上由拼贴海报标题呈现，语义上提供可读的页面主标题 -->
     <h1 class="sr-only">{{ t('auth.h1') }}</h1>
+
+    <!-- 手机端紧凑顶部栏：只保留品牌与语言切换；桌面端不渲染 -->
+    <header class="login-mobile-header">
+      <div class="lmh-brand">
+        <span class="lmh-logo" aria-hidden="true">{{ logoMark }}</span>
+        <strong class="lmh-name">{{ t('common.appName') }}</strong>
+      </div>
+      <LangSwitcher class="lmh-lang" />
+    </header>
     <!-- ============ 暖调基底：奶油纸 / 牛皮纸渐变 + 暖网格 + 噪点 + 咖啡渍 + 暗角 ============ -->
     <div class="bg-warm" aria-hidden="true"></div>
     <div class="bg-grid-warm" aria-hidden="true"></div>
@@ -1003,6 +1012,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped lang="scss">
+.login-mobile-header {
+  display: none;
+}
 .login-lang-switcher {
   position: fixed;
   top: 18px;
@@ -1553,13 +1565,84 @@ onBeforeUnmount(() => {
 .login-modal-pop-enter-from, .login-modal-pop-leave-to { transform: translateX(80px) scale(.96); opacity: 0; }
 
 /* ================= 响应式 ================= */
+@media (max-width: 768px) {
+  .login-lang-switcher {
+    display: none;
+  }
+  .login-mobile-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    border-bottom: 1.5px solid #e3d2b4;
+    background: rgba(255, 251, 240, 0.96);
+    box-shadow: 0 4px 18px rgba(74, 45, 22, 0.1);
+    backdrop-filter: blur(12px);
+    box-sizing: border-box;
+  }
+  .lmh-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+  .lmh-logo {
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid #2a1b12;
+    border-radius: 10px;
+    background: #c0492a;
+    color: #fff8ec;
+    font-family: var(--font-ui);
+    font-size: 15px;
+    font-weight: 900;
+    box-shadow: 2px 2px 0 #2a1b12;
+  }
+  .lmh-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #2a1b12;
+    font-size: 17px;
+    font-weight: 900;
+    letter-spacing: 0.4px;
+  }
+  .lmh-lang {
+    flex: 0 0 auto;
+  }
+  .lmh-lang :deep(.lang-switcher__hint) {
+    display: none;
+  }
+  .lmh-lang :deep(.lang-switcher__btn) {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .entry-center {
+    width: min(520px, 92vw);
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: calc(74px + env(safe-area-inset-top)) 0 calc(32px + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+  }
+}
+
 @media (max-width: 1200px) {
   .collage { display: none; }
   .entry-mobile-title { display: block; }
   .entry-board { background: rgba(253, 246, 231, .9); }
 }
 @media (max-width: 560px) {
-  .entry-center { padding: 32px 0; }
+  .entry-center { padding: calc(74px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom)); }
   .entry-board { padding: 24px 18px 20px; }
   .entry-login-button.el-button { width: 100%; height: 58px; font-size: 17px; }
   .flow-strip { flex-direction: column; align-items: stretch; gap: 8px; }

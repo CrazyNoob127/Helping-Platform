@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -8,11 +8,13 @@ import {
 } from '@element-plus/icons-vue'
 import AppLogo from '../common/AppLogo.vue'
 import LangSwitcher from '../common/LangSwitcher.vue'
+import MobileNavDrawer from './MobileNavDrawer.vue'
 import { useUserStore } from '../../stores/user'
 import { fetchConversations, fetchUnreadCount } from '../../api/message'
 import { fetchCurrentUser } from '../../api/user'
 import { enumLabel } from '../../i18n/enums'
 import { localizePerson } from '../../i18n/data'
+import { currentLocale, toggleLocale } from '../../i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -28,12 +30,55 @@ const navItems = [
   { titleKey: 'nav.myTasks', path: '/my-tasks', icon: List }
 ]
 
+// 移动端抽屉额外提供「个人中心」入口；桌面端导航保持原样
+const drawerNavItems = [
+  ...navItems,
+  { titleKey: 'nav.profile', path: '/profile', icon: User }
+]
+
+/* ===================== 移动端导航抽屉（≤768px 才挂载） ===================== */
+const MOBILE_QUERY = '(max-width: 768px)'
+const isMobile = ref(typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches)
+const menuOpen = ref(false)
+const menuButtonRef = ref<HTMLButtonElement | null>(null)
+let mobileMedia: MediaQueryList | null = null
+
+function handleMobileMediaChange(event: MediaQueryListEvent) {
+  isMobile.value = event.matches
+  if (!event.matches) {
+    // 从移动端 resize 到桌面端：直接关闭并清理，抽屉卸载时释放滚动锁与键盘监听
+    menuOpen.value = false
+  }
+}
+
+function openMenu() {
+  if (!isMobile.value) return
+  menuOpen.value = true
+}
+
+function closeMenu(restoreFocus = true) {
+  if (!menuOpen.value) return
+  menuOpen.value = false
+  if (restoreFocus) nextTick(() => menuButtonRef.value?.focus())
+}
+
+function handleDrawerLogout() {
+  closeMenu(false)
+  logout()
+}
+
+watch(() => route.fullPath, () => {
+  if (menuOpen.value) closeMenu()
+})
+
 // 通知角标与列表来自后端消息中心，不再写死
 const unread = ref(0)
 const notices = ref<{ id: string; title: string; time: string }[]>([])
 // 头像旁的身份文案来自当前登录用户档案（后端枚举为中文，这里做映射）
 const roleLabel = ref('')
 const memberLabel = computed(() => (roleLabel.value ? enumLabel(roleLabel.value, 'role') : t('nav.memberLabel')))
+const nextLocaleFull = computed(() => (currentLocale.value === 'zh-CN' ? t('lang.en') : t('lang.zh')))
+const nextLocaleShort = computed(() => (currentLocale.value === 'zh-CN' ? t('lang.enShort') : t('lang.zhShort')))
 
 onMounted(async () => {
   try {
@@ -72,10 +117,68 @@ function logout() {
   userStore.logout()
   router.replace('/login')
 }
+
+onMounted(() => {
+  mobileMedia = window.matchMedia(MOBILE_QUERY)
+  isMobile.value = mobileMedia.matches
+  mobileMedia.addEventListener('change', handleMobileMediaChange)
+})
+
+onBeforeUnmount(() => {
+  mobileMedia?.removeEventListener('change', handleMobileMediaChange)
+  menuOpen.value = false
+})
 </script>
 
 <template>
-  <header class="user-navbar">
+  <!-- 手机端紧凑 Header：仅 ≤768px 渲染，桌面端 DOM 与样式保持不变 -->
+  <header v-if="isMobile" class="mobile-header">
+    <div class="mobile-header-inner">
+      <button
+        ref="menuButtonRef"
+        type="button"
+        class="mobile-menu-btn"
+        :aria-label="t('nav.openMenu')"
+        :aria-expanded="menuOpen"
+        aria-controls="mobile-nav-drawer"
+        @click="openMenu"
+      >
+        <el-icon :size="22" aria-hidden="true">
+          <svg class="mobile-menu-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" focusable="false">
+            <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          </svg>
+        </el-icon>
+      </button>
+
+      <AppLogo to="/home" size="sm" :subtitle="false" class="mobile-brand" />
+
+      <div class="mobile-header-actions">
+        <button
+          type="button"
+          class="mobile-lang-toggle"
+          :aria-label="t('a11y.switchTo', { lang: nextLocaleFull })"
+          :title="t('a11y.switchTo', { lang: nextLocaleFull })"
+          :lang="currentLocale === 'zh-CN' ? 'en-US' : 'zh-CN'"
+          @click="toggleLocale"
+        >
+          <span aria-hidden="true">{{ nextLocaleShort }}</span>
+        </button>
+        <router-link
+          v-if="userStore.isLoggedIn"
+          to="/profile"
+          class="mobile-user-btn"
+          :aria-label="t('nav.profileAria', { name: localizePerson(userStore.displayName) })"
+        >
+          <el-avatar :size="32" class="avatar-soft" aria-hidden="true">{{ userStore.avatarText }}</el-avatar>
+        </router-link>
+        <router-link v-else to="/login" class="mobile-login-link">
+          {{ t('action.login') }}
+        </router-link>
+      </div>
+    </div>
+  </header>
+
+  <header v-else class="user-navbar">
     <div class="navbar-inner">
       <AppLogo to="/home" size="md" class="navbar-brand" />
 
@@ -175,6 +278,20 @@ function logout() {
       </div>
     </div>
   </header>
+
+  <MobileNavDrawer
+    v-if="isMobile"
+    :open="menuOpen"
+    :items="drawerNavItems"
+    :unread="unread"
+    :is-logged-in="userStore.isLoggedIn"
+    :user-name="localizePerson(userStore.displayName)"
+    :avatar-text="userStore.avatarText"
+    :role-label="memberLabel"
+    @close="closeMenu()"
+    @navigate="closeMenu()"
+    @logout="handleDrawerLogout"
+  />
 </template>
 
 <style scoped lang="scss">
@@ -264,6 +381,175 @@ html[lang='en-US'] .nav-links {
 .user-info { display: grid; gap: 2px; }
 .user-info strong { color: var(--color-text-primary); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 .user-info small { color: var(--color-text-muted); font-size: 10px; }
+
+/* ---------------- 移动端紧凑 Header（仅 isMobile 时渲染） ---------------- */
+.mobile-header {
+  position: sticky;
+  top: 0;
+  z-index: 110;
+  padding-top: env(safe-area-inset-top);
+  border-bottom: 1.5px solid #e3d2b4;
+  background: rgba(255, 251, 240, 0.96);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 18px rgba(74, 45, 22, 0.1);
+}
+.mobile-header-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 6px 12px;
+  box-sizing: border-box;
+}
+.mobile-menu-btn {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 2px solid #2a1b12;
+  border-radius: 12px 14px 11px 15px / 14px 11px 15px 12px;
+  background: #fffdf7;
+  color: #2a1b12;
+  box-shadow: 3px 3px 0 #2a1b12;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+}
+.mobile-menu-btn:hover {
+  background: #fbe9e2;
+}
+.mobile-menu-icon {
+  display: block;
+}
+.mobile-menu-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #2a1b12;
+}
+.mobile-menu-btn:focus-visible {
+  outline: 3px solid #2a1b12;
+  outline-offset: 3px;
+}
+.mobile-brand {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-decoration: none;
+}
+.mobile-brand :deep(.logo-mark) {
+  flex: 0 0 auto;
+}
+.mobile-brand :deep(.logo-text) {
+  min-width: 0;
+  overflow: hidden;
+}
+.mobile-brand :deep(.logo-text strong) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #2a1b12;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+}
+.mobile-header-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mobile-lang-toggle {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1.5px dashed #b99165;
+  border-radius: 999px;
+  background: #fbf4e6;
+  color: #6b4f3a;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+.mobile-lang-toggle:hover {
+  background: #fbe9e2;
+  border-color: #c0492a;
+  color: #a53b24;
+}
+.mobile-lang-toggle:focus-visible {
+  outline: 3px solid #2a1b12;
+  outline-offset: 2px;
+}
+.mobile-user-btn {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #e0c9a4;
+  border-radius: 999px;
+  background: #fbf4e6;
+  text-decoration: none;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.mobile-user-btn:hover {
+  border-color: var(--color-primary);
+  box-shadow: 2px 2px 0 rgba(42, 27, 18, 0.14);
+}
+.mobile-user-btn:focus-visible {
+  outline: 3px solid #2a1b12;
+  outline-offset: 2px;
+}
+.mobile-login-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid #2a1b12;
+  border-radius: 10px;
+  background: #c0492a;
+  color: #fff8ec;
+  box-shadow: 2px 2px 0 #2a1b12;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.mobile-login-link:focus-visible {
+  outline: 3px solid #2a1b12;
+  outline-offset: 3px;
+}
+
+@media (max-width: 360px) {
+  .mobile-header-inner {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .mobile-header-actions {
+    gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-menu-btn,
+  .mobile-lang-toggle,
+  .mobile-user-btn {
+    transition: none;
+  }
+}
 
 .notice-panel { width: 300px; padding: 6px 0 8px; }
 .notice-head {

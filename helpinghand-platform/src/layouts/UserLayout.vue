@@ -84,4 +84,11 @@ const { t } = useI18n()
   .footer-inner { padding: 16px; }
   .footer-links { display: none; }
 }
+/* 移动端底部安全区（iPhone 刘海屏 / 手势条） */
+@media (max-width: 768px) {
+  .user-main { padding: 16px 14px 24px; }
+  .footer-inner {
+    padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
+  }
+}
 </style>

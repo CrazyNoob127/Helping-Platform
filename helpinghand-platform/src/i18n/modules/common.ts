@@ -124,7 +124,15 @@ export default {
       toMessages: '进入消息中心',
       toMessagesSr: '，查看全部通知',
       accountMenuAria: '账号菜单：{name}，{role}',
-      adminDemo: '管理端（演示）'
+      adminDemo: '管理端（演示）',
+      openMenu: '打开导航菜单',
+      closeMenu: '关闭导航菜单',
+      mobileMenuTitle: '移动端导航菜单',
+      menu: '导航菜单',
+      currentPage: '当前页',
+      accessibleEntry: '视障人士专用入口',
+      accessibleEntryHint: '免登录发布悬赏 · 高对比大字模式',
+      profileAria: '个人中心：{name}'
     },
     unit: {
       yuan: '元',
@@ -371,7 +379,15 @@ export default {
       toMessages: 'Open messages',
       toMessagesSr: ', see all notifications',
       accountMenuAria: 'Account menu: {name}, {role}',
-      adminDemo: 'Admin console (demo)'
+      adminDemo: 'Admin console (demo)',
+      openMenu: 'Open navigation menu',
+      closeMenu: 'Close navigation menu',
+      mobileMenuTitle: 'Mobile navigation menu',
+      menu: 'Navigation menu',
+      currentPage: 'Current',
+      accessibleEntry: 'Accessible entry',
+      accessibleEntryHint: 'Post a bounty without signing in · high-contrast mode',
+      profileAria: 'Profile: {name}'
     },
     unit: {
       yuan: 'CNY',
