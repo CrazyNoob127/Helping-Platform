@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useI18n } from 'vue-i18n'
@@ -13,6 +13,10 @@ import {
 } from '@element-plus/icons-vue'
 import PageHeader from '../../components/common/PageHeader.vue'
 import EmptyState from '../../components/common/EmptyState.vue'
+import SupportEntry from '../../components/message/SupportEntry.vue'
+import { useSupportStore } from '../../stores/support'
+// 客服面板（含录音 / SSE 逻辑）懒加载，不拖慢消息页首屏
+const SupportPanel = defineAsyncComponent(() => import('../../components/message/SupportPanel.vue'))
 import {
   fetchConversations,
   markAllRead as markAllReadApi,
@@ -26,6 +30,7 @@ type LocalConversation = Conversation
 
 const router = useRouter()
 const { t } = useI18n()
+const supportStore = useSupportStore()
 
 const list = ref<LocalConversation[]>([])
 const activeId = ref('')
@@ -160,7 +165,11 @@ async function loadMessages() {
   }
 }
 
-onMounted(loadMessages)
+onMounted(() => {
+  loadMessages()
+  // 预取平台客服历史，让置顶入口能展示最后一条消息预览（失败不影响消息页）
+  void supportStore.loadHistory()
+})
 // 系统通知 / 公告正文由后端按语言返回，切换语言后重新拉取一次保证中英一致
 watch(currentLocale, () => {
   loadMessages()
@@ -200,6 +209,9 @@ watch(currentLocale, () => {
             :prefix-icon="Search"
           />
         </div>
+
+        <!-- 固定平台客服：置顶、不可删除，独立于搜索与分类筛选 -->
+        <SupportEntry />
 
         <div class="category-row" role="group" :aria-label="t('messages.filterAria')">
           <button
@@ -341,6 +353,9 @@ watch(currentLocale, () => {
         <EmptyState :title="t('messages.emptyPanelTitle')" :description="t('messages.emptyPanelDesc')" :icon="ChatDotRound" />
       </section>
     </section>
+
+    <!-- 固定客服悬浮面板（桌面右下角 / 移动端全屏），首次打开才加载面板代码 -->
+    <SupportPanel v-if="supportStore.touched" />
   </div>
 </template>
 

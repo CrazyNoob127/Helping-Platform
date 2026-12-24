@@ -39,7 +39,10 @@ export default defineConfig(({ mode }) => {
         // 开发环境把 /api 转发到 Spring Boot，避免跨域；接口前缀保持不变
         '/api': {
           target: proxyTarget,
-          changeOrigin: true
+          changeOrigin: true,
+          // 客服 SSE 流式与 FunASR 冷启动（约 160s）可能长时间无响应，关闭代理自身超时
+          timeout: 0,
+          proxyTimeout: 0
         }
       }
     },

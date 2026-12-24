@@ -6,6 +6,19 @@ import { currentLocale, translate } from '@/i18n'
 /** 是否处于 mock 模式：.env 中 VITE_USE_MOCK=true 时开启 */
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
 
+/** 扩展 axios 配置：silent=true 时不弹全局错误提示，由调用方（LID / ASR / 客服面板）自行展示 */
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    silent?: boolean
+  }
+}
+
+/** 拦截器抛出的业务错误：保留后端 code / messageKey，供 silent 调用方做降级判断 */
+export interface ApiBusinessError extends Error {
+  apiCode?: number
+  messageKey?: string
+}
+
 const request = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api',
   timeout: 10000,
@@ -54,14 +67,27 @@ request.interceptors.response.use(
     // 后端约定 code=200 表示成功，兼容早期 mock 的 code=0
     if (body && typeof body === 'object' && 'code' in body && body.code !== 0 && body.code !== 200) {
       const message = localizeResult(body)
-      ElMessage.error(message)
-      return Promise.reject(new Error(message))
+      if (!response.config?.silent) ElMessage.error(message)
+      const businessError = new Error(message) as ApiBusinessError
+      businessError.apiCode = body.code
+      businessError.messageKey = body.messageKey
+      return Promise.reject(businessError)
     }
     return response
   },
-  (error: { response?: { status?: number; data?: { message?: string; messageKey?: string } } }) => {
+  (error: {
+    response?: { status?: number; data?: { message?: string; messageKey?: string; code?: number } }
+    config?: { silent?: boolean }
+  }) => {
     const status = error.response?.status
     const payload = error.response?.data
+    if (error.config?.silent) {
+      // 静默模式：不弹全局提示，保留状态码与后端 messageKey 供调用方降级
+      const silentError = new Error(payload?.message || 'request failed') as ApiBusinessError
+      silentError.apiCode = payload?.code ?? status ?? 0
+      silentError.messageKey = payload?.messageKey
+      return Promise.reject(silentError)
+    }
     if (status === 401) {
       ElMessage.error(translate('error.unauthorized'))
       localStorage.removeItem('dashou-user')

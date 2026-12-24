@@ -20,6 +20,11 @@ spring:
   jackson:
     time-zone: Asia/Shanghai
     date-format: yyyy-MM-dd HH:mm:ss
+  # 语音上传：单文件上限 10MB（与 ai_service ASR_MAX_BYTES 对齐），超限由 AsrService 返回 413 友好提示
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
 
 mybatis-plus:
   configuration:
@@ -36,6 +41,39 @@ springdoc:
 app:
   cors:
     allowed-origin-patterns: http://localhost:5174,http://127.0.0.1:5174,http://localhost:5173,http://127.0.0.1:5173
+  # 本地 AI 服务（只供后端内网访问，地址与模型名均可用环境变量覆盖，绝不回传前端）
+  # 端口规划：ai_service=8000（LID+FunASR 统一入口）、Ollama=11434；Java=8081、前端=5174
+  ai:
+    lid:
+      base-url: ${AI_BASE_URL:http://127.0.0.1:8000}
+      path: /api/lid
+      connect-timeout: 1s
+      read-timeout: 3s
+      max-chars: 1000
+    asr:
+      base-url: ${AI_BASE_URL:http://127.0.0.1:8000}
+      path: /api/asr
+      connect-timeout: 2s
+      # FunASR 首次加载权重约 160 秒，读超时需 ≥ 240 秒
+      read-timeout: 240s
+      max-bytes: 10485760
+      max-seconds: 30
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://127.0.0.1:11434}
+      path: /api/chat
+      model: ${OLLAMA_MODEL:qwen3:4b}
+      connect-timeout: 2s
+      read-timeout: 180s
+      max-retries: 1
+      history-turns: 6
+      history-chars: 3000
+      max-tokens: 1536
+      temperature: 0.3
+      think: true
+      max-text-chars: 500
+      history-limit: 50
+
+spring.mvc.async.request-timeout: 260s
 
 logging:
   level:

@@ -1,0 +1,17 @@
+# 搭把手本地 AI 服务依赖（仅使用 D:\Anaconda\envs\SDXX）
+# 安装：D:\Anaconda\envs\SDXX\python.exe -m pip install -r ai_service\requirements.txt
+#
+# 说明：
+# - ASR 只用本地 FunASR 源码（vendor/FunASR，通过 sys.path 注入），不通过 pip 安装 funasr；
+# - torch / torchaudio 体积大且需匹配本机 CUDA，不在此写死，由 conda 环境 SDXX 提供；
+#   如需重装：python -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu126
+# - 不使用 Whisper，不依赖 transformers。
+
+fastapi
+uvicorn[standard]
+pydantic
+python-multipart
+requests
+numpy
+soundfile>=0.12
+httpx

@@ -12,6 +12,8 @@ import PageHeader from '../../components/common/PageHeader.vue'
 import StatusTag from '../../components/common/StatusTag.vue'
 import LangTagInput from '../../components/common/LangTagInput.vue'
 import LangTags from '../../components/common/LangTags.vue'
+import LangRecognizer from '../../components/reward/LangRecognizer.vue'
+import { MAX_LANG_TAGS, MAX_LANG_TAG_LENGTH, validateLangTag } from '../../utils/lang-tags'
 import { categories } from '../../mock/home'
 import { fetchCategories } from '../../api/task'
 import { fetchAllSkills, fetchUsers } from '../../api/user'
@@ -42,6 +44,26 @@ const skillOptions = ref<string[]>(['代取快递', '搬运', '电脑维修', '�
 const idleHelpers = ref<number | null>(null)
 /** 沟通语言快捷建议：跟随当前语言，点击后按原文写入用户标签 */
 const langSuggestions = computed(() => tList<string>('langTag.suggestions'))
+/** 语种识别组件的 key：表单重置时自增，清空识别结果与录音引用 */
+const recognizerKey = ref(0)
+
+/**
+ * 语种识别成功后的建议标签：仅在合法、不重复、未超上限时自动追加；
+ * 写入后仍由 LangTagInput 管理，用户可自由删除 / 修改 / 继续新增。
+ */
+function handleLangSuggested(payload: { tag: string; languageCode: string; languageName: string }) {
+  const tag = payload.tag
+  if (!tag) return
+  const issue = validateLangTag(tag, form.langTags, MAX_LANG_TAGS, MAX_LANG_TAG_LENGTH)
+  if (!issue) {
+    form.langTags = [...form.langTags, tag]
+    ElMessage.success(t('lid.suggested', { tag }))
+    return
+  }
+  if (issue === 'duplicate') ElMessage.info(t('lid.suggestDuplicate', { tag }))
+  else if (issue === 'limit') ElMessage.warning(t('lid.suggestLimit', { tag, max: MAX_LANG_TAGS }))
+  else if (issue === 'tooLong') ElMessage.warning(t('lid.suggestTooLong', { tag, max: MAX_LANG_TAG_LENGTH }))
+}
 
 onMounted(async () => {
   try {
@@ -187,6 +209,7 @@ function handleReset() {
   form.langTags = []
   form.address = ''
   form.deadline = ''
+  recognizerKey.value += 1
   errorState.key = ''
   resetFormItemErrors(formWrapRef.value)
 }
@@ -329,6 +352,9 @@ function handleReset() {
               <el-option v-for="skill in skillOptions" :key="skill" :label="localizeSkill(skill)" :value="skill" />
             </el-select>
           </el-form-item>
+
+          <!-- 语种识别：文本 / 录音 → 本地 FunASR + LID → 识别结果便签 + 自动建议沟通语言标签 -->
+          <LangRecognizer :key="recognizerKey" @suggest="handleLangSuggested" />
 
           <el-form-item :label="t('publish.fieldLangTags')">
             <LangTagInput

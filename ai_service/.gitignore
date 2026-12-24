@@ -1,0 +1,18 @@
+# ---- 权重与第三方源码（体积大，不入库）----
+models/
+vendor/
+*.pt
+*.bin
+
+# ---- Python ----
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.pytest_cache/
+.mypy_cache/
+
+# ---- 本机配置 ----
+.env
+*.local
+*.log

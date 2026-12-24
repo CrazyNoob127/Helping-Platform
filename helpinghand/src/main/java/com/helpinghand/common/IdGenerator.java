@@ -43,6 +43,10 @@ public final class IdGenerator {
         return next("U");
     }
 
+    public static String supportMessageId() {
+        return next("CS");
+    }
+
     /** 页面展示用时间，例如 12-20 09:12 */
     public static String minuteText(LocalDateTime time) {
         return time.format(MINUTE);
