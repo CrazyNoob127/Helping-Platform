@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { useI18n } from 'vue-i18n'
 import type { EChartsOption } from 'echarts'
 import VChart from 'vue-echarts'
 import {
@@ -22,17 +23,38 @@ import {
 } from '../mock/admin'
 import { fetchDashboard } from '../api/admin'
 import { exportCsv } from '../utils/csv'
+import { enumLabel } from '../i18n/enums'
+import { currentLocale } from '../i18n'
+import { localizePerson } from '../i18n/data'
+import { formatMoney, formatNumber } from '../utils/locale-format'
 
 const router = useRouter()
+const { t } = useI18n()
 
-const statCards = ref<(typeof mockStats[number] & { hint?: string })[]>(mockStats)
+type StatItem = (typeof mockStats[number] & { hint?: string })
+
+const rawStats = ref<StatItem[]>(mockStats)
 const trendData = ref(mockTrend)
 const categoryData = ref<{ name: string; value: number }[]>(mockCategories)
 const completionData = ref(mockCompletion)
 // 任务完成率（已完成 / 全部任务），来自后端 summary
 const completionRate = ref('—')
 const latestTaskRows = ref(mockLatest)
-const amountInfo = ref({ average: '¥34.8', pending: '¥6,720', today: '¥1,260' })
+const amountInfo = ref({ average: 0, pending: 0, today: 0 })
+
+/** 统计卡标题由前端 key 映射，避免依赖后端中文 label */
+const STAT_LABEL_KEY: Record<string, string> = {
+  users: 'adminDashboard.statUsers',
+  tasks: 'adminDashboard.statTasks',
+  done: 'adminDashboard.statCompleted',
+  doing: 'adminDashboard.statDoing',
+  amount: 'adminDashboard.statAmount'
+}
+
+const statCards = computed(() => rawStats.value.map((item) => ({
+  ...item,
+  label: STAT_LABEL_KEY[item.key] ? t(STAT_LABEL_KEY[item.key]) : item.label
+})))
 
 const chartFont = 'Inter, "Microsoft YaHei", sans-serif'
 const palette = ['#2563EB', '#60A5FA', '#10B981', '#F59E0B', '#7C3AED', '#94A3B8']
@@ -40,7 +62,7 @@ const palette = ['#2563EB', '#60A5FA', '#10B981', '#F59E0B', '#7C3AED', '#94A3B8
 const trendOption = computed<EChartsOption>(() => ({
   tooltip: { trigger: 'axis' },
   legend: {
-    data: ['发布量', '完成量'],
+    data: [t('adminDashboard.legendPublished'), t('adminDashboard.legendCompleted')],
     right: 8,
     top: 0,
     icon: 'roundRect',
@@ -64,7 +86,7 @@ const trendOption = computed<EChartsOption>(() => ({
   },
   series: [
     {
-      name: '发布量',
+      name: t('adminDashboard.legendPublished'),
       type: 'line',
       smooth: true,
       showSymbol: false,
@@ -86,7 +108,7 @@ const trendOption = computed<EChartsOption>(() => ({
       }
     },
     {
-      name: '完成量',
+      name: t('adminDashboard.legendCompleted'),
       type: 'line',
       smooth: true,
       showSymbol: false,
@@ -98,7 +120,7 @@ const trendOption = computed<EChartsOption>(() => ({
 }))
 
 const categoryOption = computed<EChartsOption>(() => ({
-  tooltip: { trigger: 'item', formatter: '{b}: {c}（{d}%）' },
+  tooltip: { trigger: 'item', formatter: t('adminDashboard.chartTooltipItem') },
   legend: {
     orient: 'vertical',
     right: 6,
@@ -117,7 +139,7 @@ const categoryOption = computed<EChartsOption>(() => ({
       avoidLabelOverlap: true,
       itemStyle: { borderColor: '#fff', borderWidth: 3 },
       label: { show: false },
-      data: categoryData.value
+      data: categoryData.value.map((item) => ({ ...item, name: enumLabel(item.name, 'category') }))
     }
   ]
 }))
@@ -132,7 +154,7 @@ const completionOption = computed<EChartsOption>(() => ({
   },
   yAxis: {
     type: 'category',
-    data: completionData.value.labels,
+    data: completionData.value.labels.map((label) => enumLabel(label, 'status')),
     axisLine: { show: false },
     axisTick: { show: false },
     axisLabel: { color: '#64748B', fontSize: 11, fontFamily: chartFont }
@@ -161,20 +183,23 @@ const completionOption = computed<EChartsOption>(() => ({
 }))
 
 const totalAmount = computed(() => statCards.value.find((item) => item.key === 'amount')?.value ?? '0')
+const totalAmountText = computed(() => (currentLocale.value === 'en-US' ? `CNY ${totalAmount.value}` : totalAmount.value))
 
 const quickStats = computed(() => {
-  const waitingIndex = completionData.value.labels.indexOf('待接单')
+  // 完成情况图例为中文枚举（后端返回），这里按「待接单 / 进行中」定位
+  const waitingIndex = completionData.value.labels.findIndex((label) => label === '待接单' || label === 'Unclaimed')
+  const doingIndex = completionData.value.labels.findIndex((label) => label === '进行中' || label === 'In progress')
   return {
     users: statCards.value.find((item) => item.key === 'users')?.value ?? '0',
     tasks: statCards.value.find((item) => item.key === 'tasks')?.value ?? '0',
-    waiting: waitingIndex >= 0 ? completionData.value.values[waitingIndex] : 0
+    waiting: waitingIndex >= 0 ? completionData.value.values[waitingIndex] : (doingIndex >= 0 ? completionData.value.values[doingIndex] : 0)
   }
 })
 
 async function loadDashboard() {
   try {
     const data = await fetchDashboard()
-    if (data.stats?.length) statCards.value = data.stats
+    if (data.stats?.length) rawStats.value = data.stats
     if (data.summary) completionRate.value = data.summary.completionRate
     if (data.trend) trendData.value = data.trend
     if (data.categoryStats?.length) categoryData.value = data.categoryStats
@@ -182,18 +207,18 @@ async function loadDashboard() {
     if (data.latestTasks?.length) latestTaskRows.value = data.latestTasks
     if (data.amount) {
       amountInfo.value = {
-        average: `¥${data.amount.average}`,
-        pending: `¥${Number(data.amount.pending).toLocaleString()}`,
-        today: `¥${Number(data.amount.today).toLocaleString()}`
+        average: Number(data.amount.average),
+        pending: Number(data.amount.pending),
+        today: Number(data.amount.today)
       }
     }
     return true
   } catch {
     // 接口不可用时不再展示演示数字，改为占位并提示，避免出现"假数据"
-    statCards.value = mockStats.map((item) => ({ ...item, value: '—', change: '', hint: '接口未连接，点击刷新重试' }))
+    rawStats.value = mockStats.map((item) => ({ ...item, value: '—', change: '', hint: t('adminDashboard.statHintOffline') }))
     completionRate.value = '—'
     latestTaskRows.value = []
-    ElMessage.error('驾驶舱数据加载失败，请确认后端已启动')
+    ElMessage.error(t('adminDashboard.toastLoadFail'))
     return false
   }
 }
@@ -201,50 +226,54 @@ async function loadDashboard() {
 async function refreshDashboard() {
   const ok = await loadDashboard()
   if (ok) {
-    ElMessage.success('数据已刷新')
+    ElMessage.success(t('adminDashboard.toastRefreshed'))
   } else {
-    ElMessage.error('刷新失败，请确认后端已启动')
+    ElMessage.error(t('adminDashboard.toastRefreshFail'))
   }
 }
 
 onMounted(loadDashboard)
+// 语言切换后重新取数：统计卡提示、动态与状态分布文案由后端按 Accept-Language 返回
+watch(currentLocale, () => {
+  loadDashboard()
+})
 
 // 导出驾驶舱报表：概览指标 + 近 7 天趋势 + 分类分布，真实生成 CSV
 function exportReport() {
-  const rows: (string | number)[][] = [['【核心指标】', '', '', '']]
+  const rows: (string | number)[][] = [[t('adminDashboard.csvGroupMetrics'), '', '', '']]
   statCards.value.forEach((item) => rows.push([item.label, item.value, item.hint ?? '', '']))
   rows.push(['', '', '', ''])
-  rows.push(['【近 7 天任务趋势】', '', '', ''])
-  rows.push(['日期', '发布量', '完成量', '', ''])
+  rows.push([t('adminDashboard.csvGroupTrend'), '', '', ''])
+  rows.push([t('adminDashboard.csvHeaderDate'), t('adminDashboard.legendPublished'), t('adminDashboard.legendCompleted'), ''])
   trendData.value.days.forEach((day, index) => {
     rows.push([day, trendData.value.published[index] ?? 0, trendData.value.completed[index] ?? 0, ''])
   })
   rows.push(['', '', '', ''])
-  rows.push(['【任务分类分布】', '', '', ''])
-  rows.push(['分类', '任务数', '', '', ''])
-  categoryData.value.forEach((item) => rows.push([item.name, item.value, '', '']))
+  rows.push([t('adminDashboard.csvGroupCategory'), '', '', ''])
+  rows.push([t('adminDashboard.csvHeaderCategory'), t('adminDashboard.csvHeaderTaskCount'), '', ''])
+  categoryData.value.forEach((item) => rows.push([enumLabel(item.name, 'category'), item.value, '', '']))
   exportCsv(
-    `平台运营报表_${Date.now()}.csv`,
-    ['维度', '数值', '说明', '备注'],
+    t('adminDashboard.csvFileName', { ts: Date.now() }),
+    [t('adminDashboard.csvHeaderDimension'), t('adminDashboard.csvHeaderValue'), t('adminDashboard.csvHeaderNote'), t('adminDashboard.csvHeaderRemark')],
     rows
   )
-  ElMessage.success('报表已导出为 CSV 文件')
+  ElMessage.success(t('adminDashboard.toastExported'))
 }
 </script>
 
 <template>
   <div class="page-wrap">
     <PageHeader
-      title="数据驾驶舱"
-      description="平台运营数据整体概览，包含用户、悬赏、订单与智能匹配的核心指标。"
-      :breadcrumb="[{ label: '管理端', to: '/admin/dashboard' }, { label: '数据驾驶舱' }]"
+      :title="t('adminDashboard.title')"
+      :description="t('adminDashboard.desc')"
+      :breadcrumb="[{ label: t('adminDashboard.breadcrumbAdmin'), to: '/admin/dashboard' }, { label: t('adminDashboard.title') }]"
     >
       <template #actions>
         <el-button @click="refreshDashboard()">
-          <el-icon><Refresh /></el-icon> 刷新数据
+          <el-icon><Refresh /></el-icon> {{ t('adminDashboard.refresh') }}
         </el-button>
         <el-button type="primary" @click="exportReport">
-          <el-icon><Download /></el-icon> 导出报表
+          <el-icon><Download /></el-icon> {{ t('adminDashboard.export') }}
         </el-button>
       </template>
     </PageHeader>
@@ -260,7 +289,7 @@ function exportReport() {
         :icon="resolveIcon(item.icon)"
         :color="item.color"
         :bg="item.bg"
-        :suffix="item.key === 'amount' ? ' 元' : ''"
+        :suffix="item.key === 'amount' ? t('adminDashboard.unitYuan') : ''"
       />
     </section>
 
@@ -268,10 +297,10 @@ function exportReport() {
       <div class="chart-card">
         <div class="chart-head">
           <div>
-            <h3><el-icon><TrendCharts /></el-icon> 任务趋势（近 7 天）</h3>
-            <p>悬赏发布量与完成量的变化趋势</p>
+            <h3><el-icon><TrendCharts /></el-icon> {{ t('adminDashboard.trendTitle') }}</h3>
+            <p>{{ t('adminDashboard.trendDesc') }}</p>
           </div>
-          <el-tag size="small" effect="plain" type="success">完成率 {{ completionRate }}%</el-tag>
+          <el-tag size="small" effect="plain" type="success">{{ t('adminDashboard.completionRateTag', { rate: completionRate }) }}</el-tag>
         </div>
         <VChart class="chart" :option="trendOption" autoresize />
       </div>
@@ -279,8 +308,8 @@ function exportReport() {
       <div class="chart-card">
         <div class="chart-head">
           <div>
-            <h3><el-icon><PieChart /></el-icon> 任务分类统计</h3>
-            <p>按互助服务分类的任务占比</p>
+            <h3><el-icon><PieChart /></el-icon> {{ t('adminDashboard.categoryTitle') }}</h3>
+            <p>{{ t('adminDashboard.categoryDesc') }}</p>
           </div>
         </div>
         <VChart class="chart" :option="categoryOption" autoresize />
@@ -289,8 +318,8 @@ function exportReport() {
       <div class="chart-card">
         <div class="chart-head">
           <div>
-            <h3><el-icon><Histogram /></el-icon> 任务完成情况</h3>
-            <p>各状态任务数量分布</p>
+            <h3><el-icon><Histogram /></el-icon> {{ t('adminDashboard.completionTitle') }}</h3>
+            <p>{{ t('adminDashboard.completionDesc') }}</p>
           </div>
         </div>
         <VChart class="chart" :option="completionOption" autoresize />
@@ -299,19 +328,19 @@ function exportReport() {
       <div class="chart-card">
         <div class="chart-head">
           <div>
-            <h3><el-icon><Money /></el-icon> 悬赏金额概览</h3>
-            <p>累计悬赏金额与平均客单价</p>
+            <h3><el-icon><Money /></el-icon> {{ t('adminDashboard.amountTitle') }}</h3>
+            <p>{{ t('adminDashboard.amountDesc') }}</p>
           </div>
         </div>
         <div class="amount-body">
           <div class="amount-main">
-            <span>累计悬赏金额</span>
-            <strong>{{ totalAmount }}<small> 元</small></strong>
+            <span>{{ t('adminDashboard.amountTotal') }}</span>
+            <strong>{{ totalAmountText }}<small>{{ t('adminDashboard.unitYuan') }}</small></strong>
           </div>
           <div class="amount-split">
-            <div><span>平均客单价</span><strong>{{ amountInfo.average }}</strong></div>
-            <div><span>待结算金额</span><strong>{{ amountInfo.pending }}</strong></div>
-            <div><span>今日新增</span><strong>{{ amountInfo.today }}</strong></div>
+            <div><span>{{ t('adminDashboard.amountAverage') }}</span><strong>{{ formatNumber(amountInfo.average) }}</strong></div>
+            <div><span>{{ t('adminDashboard.amountPending') }}</span><strong>{{ formatNumber(amountInfo.pending) }}</strong></div>
+            <div><span>{{ t('adminDashboard.amountToday') }}</span><strong>{{ formatNumber(amountInfo.today) }}</strong></div>
           </div>
         </div>
       </div>
@@ -319,48 +348,50 @@ function exportReport() {
 
     <section class="table-card">
       <div class="table-toolbar">
-        <h3>最新任务动态<span>实时同步平台新增悬赏</span></h3>
+        <h3>{{ t('adminDashboard.latestTitle') }}<span>{{ t('adminDashboard.latestDesc') }}</span></h3>
         <el-button text type="primary" @click="router.push('/admin/tasks')">
-          查看全部任务 <el-icon><ArrowRight /></el-icon>
+          {{ t('adminDashboard.viewAllTasks') }} <el-icon><ArrowRight /></el-icon>
         </el-button>
       </div>
       <el-table :data="latestTaskRows" style="width: 100%">
-        <el-table-column prop="id" label="任务编号" width="130" />
-        <el-table-column prop="title" label="任务标题" min-width="240" show-overflow-tooltip />
-        <el-table-column prop="publisher" label="发布用户" width="110" />
-        <el-table-column prop="category" label="分类" width="110">
+        <el-table-column prop="id" :label="t('adminDashboard.colId')" width="130" />
+        <el-table-column prop="title" :label="t('adminDashboard.colTitle')" min-width="240" show-overflow-tooltip />
+        <el-table-column :label="t('adminDashboard.colPublisher')" width="130" show-overflow-tooltip>
+          <template #default="{ row }">{{ localizePerson(row.publisher) }}</template>
+        </el-table-column>
+        <el-table-column prop="category" :label="t('adminDashboard.colCategory')" width="130">
           <template #default="{ row }">
-            <el-tag size="small" effect="plain">{{ row.category }}</el-tag>
+            <el-tag size="small" effect="plain">{{ enumLabel(row.category, 'category') }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="reward" label="悬赏金额" width="108">
+        <el-table-column prop="reward" :label="t('adminDashboard.colReward')" width="120">
           <template #default="{ row }">
-            <span class="amount">¥{{ row.reward }}</span>
+            <span class="amount">{{ formatMoney(row.reward) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="110">
+        <el-table-column :label="t('adminDashboard.colStatus')" width="120">
           <template #default="{ row }">
             <StatusTag :status="row.status" />
           </template>
         </el-table-column>
-        <el-table-column prop="time" label="发布时间" width="110" />
+        <el-table-column prop="time" :label="t('adminDashboard.colTime')" width="120" />
       </el-table>
     </section>
 
     <section class="quick-links">
       <button class="quick-link" type="button" @click="router.push('/admin/users')">
         <span class="quick-icon"><el-icon><User /></el-icon></span>
-        <div><strong>用户管理</strong><span>{{ quickStats.users }} 位用户</span></div>
+        <div><strong>{{ t('adminDashboard.quickUsers') }}</strong><span>{{ t('adminDashboard.quickUsersDesc', { n: quickStats.users }) }}</span></div>
         <el-icon class="quick-arrow"><ArrowRight /></el-icon>
       </button>
       <button class="quick-link" type="button" @click="router.push('/admin/tasks')">
         <span class="quick-icon green"><el-icon><Tickets /></el-icon></span>
-        <div><strong>悬赏管理</strong><span>{{ quickStats.tasks }} 条悬赏，{{ quickStats.waiting }} 条待接单</span></div>
+        <div><strong>{{ t('adminDashboard.quickTasks') }}</strong><span>{{ t('adminDashboard.quickTasksDesc', { n: quickStats.tasks, waiting: quickStats.waiting }) }}</span></div>
         <el-icon class="quick-arrow"><ArrowRight /></el-icon>
       </button>
       <button class="quick-link" type="button" @click="router.push('/admin/matches')">
         <span class="quick-icon purple"><el-icon><TrendCharts /></el-icon></span>
-        <div><strong>智能匹配管理</strong><span>查看匹配记录与候选得分明细</span></div>
+        <div><strong>{{ t('adminDashboard.quickMatch') }}</strong><span>{{ t('adminDashboard.quickMatchDesc') }}</span></div>
         <el-icon class="quick-arrow"><ArrowRight /></el-icon>
       </button>
     </section>

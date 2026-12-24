@@ -9,27 +9,33 @@ import Matching from '../views/user/Matching.vue'
 import MyTasks from '../views/user/MyTasks.vue'
 import Messages from '../views/user/Messages.vue'
 import Profile from '../views/user/Profile.vue'
+import ErrorPage from '../views/ErrorPage.vue'
 import { useUserStore } from '../stores/user'
+import { currentLocale, translate } from '../i18n'
 
+/**
+ * 路由 meta 使用 titleKey / groupKey（i18n key），不再存中文标题；
+ * 语言切换时由 updateDocumentTitle 重新计算 document.title。
+ */
 const routes: RouteRecordRaw[] = [
   {
     path: '/login',
     name: 'Login',
     component: Login,
-    meta: { title: '登录', public: true }
+    meta: { titleKey: 'auth.pageTitle', public: true }
   },
   {
     path: '/',
     component: UserLayout,
     redirect: '/home',
     children: [
-      { path: 'home', name: 'Home', component: Home, meta: { title: '首页' } },
-      { path: 'tasks', name: 'TaskHall', component: TaskHall, meta: { title: '悬赏大厅' } },
-      { path: 'publish', name: 'PublishTask', component: PublishTask, meta: { title: '发布悬赏' } },
-      { path: 'matching', name: 'Matching', component: Matching, meta: { title: '智能匹配' } },
-      { path: 'my-tasks', name: 'MyTasks', component: MyTasks, meta: { title: '我的任务' } },
-      { path: 'messages', name: 'Messages', component: Messages, meta: { title: '消息中心' } },
-      { path: 'profile', name: 'Profile', component: Profile, meta: { title: '个人中心' } }
+      { path: 'home', name: 'Home', component: Home, meta: { titleKey: 'nav.home' } },
+      { path: 'tasks', name: 'TaskHall', component: TaskHall, meta: { titleKey: 'nav.hall' } },
+      { path: 'publish', name: 'PublishTask', component: PublishTask, meta: { titleKey: 'nav.publish' } },
+      { path: 'matching', name: 'Matching', component: Matching, meta: { titleKey: 'nav.matching' } },
+      { path: 'my-tasks', name: 'MyTasks', component: MyTasks, meta: { titleKey: 'nav.myTasks' } },
+      { path: 'messages', name: 'Messages', component: Messages, meta: { titleKey: 'nav.messages' } },
+      { path: 'profile', name: 'Profile', component: Profile, meta: { titleKey: 'nav.profile' } }
     ]
   },
   {
@@ -41,50 +47,66 @@ const routes: RouteRecordRaw[] = [
         path: 'dashboard',
         name: 'AdminDashboard',
         component: () => import('../admin/Dashboard.vue'),
-        meta: { title: '数据驾驶舱', group: '数据驾驶舱' }
+        meta: { titleKey: 'admin.nav.dashboard', groupKey: 'admin.group.overview' }
       },
       {
         path: 'users',
         name: 'AdminUsers',
         component: () => import('../admin/UserManage.vue'),
-        meta: { title: '用户管理', group: '运营管理' }
+        meta: { titleKey: 'admin.nav.users', groupKey: 'admin.group.operation' }
       },
       {
         path: 'tasks',
         name: 'AdminTasks',
         component: () => import('../admin/TaskManage.vue'),
-        meta: { title: '悬赏管理', group: '运营管理' }
+        meta: { titleKey: 'admin.nav.tasks', groupKey: 'admin.group.operation' }
       },
       {
         path: 'orders',
         name: 'AdminOrders',
         component: () => import('../admin/OrderManage.vue'),
-        meta: { title: '订单管理', group: '运营管理' }
+        meta: { titleKey: 'admin.nav.orders', groupKey: 'admin.group.operation' }
       },
       {
         path: 'matches',
         name: 'AdminMatches',
         component: () => import('../admin/MatchManage.vue'),
-        meta: { title: '智能匹配管理', group: '运营管理' }
+        meta: { titleKey: 'admin.nav.matches', groupKey: 'admin.group.operation' }
       },
       {
         path: 'reviews',
         name: 'AdminReviews',
         component: () => import('../admin/EvaluationManage.vue'),
-        meta: { title: '评价管理', group: '运营管理' }
+        meta: { titleKey: 'admin.nav.reviews', groupKey: 'admin.group.operation' }
       },
       {
         path: 'settings',
         name: 'AdminSettings',
         component: () => import('../admin/Settings.vue'),
-        meta: { title: '系统设置', group: '系统配置' }
+        meta: { titleKey: 'admin.nav.settings', groupKey: 'admin.group.config' }
       }
     ]
   },
   {
+    path: '/403',
+    name: 'Forbidden',
+    component: ErrorPage,
+    props: { code: 403 },
+    meta: { public: true, titleKey: 'error.forbiddenTitle' }
+  },
+  {
+    path: '/500',
+    name: 'ServerError',
+    component: ErrorPage,
+    props: { code: 500 },
+    meta: { public: true, titleKey: 'error.serverTitle' }
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
-    redirect: '/home'
+    component: ErrorPage,
+    props: { code: 404 },
+    meta: { public: true, titleKey: 'error.notFoundTitle' }
   }
 ]
 
@@ -93,6 +115,17 @@ const router = createRouter({
   routes,
   scrollBehavior: () => ({ top: 0 })
 })
+
+/** 同步 document.title 与 meta description（路由跳转、语言切换都会调用） */
+export function updateDocumentTitle(to: { meta?: Record<string, unknown> } = router.currentRoute.value) {
+  const meta = (to.meta ?? {}) as { titleKey?: string }
+  const page = meta.titleKey ? translate(meta.titleKey) : ''
+  const app = translate('common.appName')
+  const sep = currentLocale.value === 'en-US' ? ' · ' : ' - '
+  document.title = page ? `${page}${sep}${app}` : translate('meta.title')
+  const desc = document.querySelector('meta[name="description"]')
+  if (desc) desc.setAttribute('content', translate('meta.description'))
+}
 
 router.beforeEach((to) => {
   const userStore = useUserStore()
@@ -107,8 +140,7 @@ router.beforeEach((to) => {
 })
 
 router.afterEach((to) => {
-  const title = typeof to.meta.title === 'string' ? to.meta.title : ''
-  document.title = title ? `${title} - 搭把手互帮互助平台` : '搭把手 - 有急难，身边帮'
+  updateDocumentTitle(to)
 })
 
 export default router

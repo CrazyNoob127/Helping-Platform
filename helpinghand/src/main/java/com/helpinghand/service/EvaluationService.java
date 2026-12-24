@@ -34,16 +34,16 @@ public class EvaluationService {
     @Transactional
     public UserEvaluation submit(EvaluationRequest request) {
         if (request.getRevieweeId() == null || request.getRevieweeId().isBlank()) {
-            throw new BusinessException("请选择被评价的用户");
+            throw new BusinessException("evaluation.revieweeRequired");
         }
         if (request.getRating() == null || request.getRating() < 1 || request.getRating() > 5) {
-            throw new BusinessException("评分需要在 1-5 之间");
+            throw new BusinessException("evaluation.ratingRange");
         }
         SysUser reviewer = userMapper.selectById(
                 request.getReviewerId() == null ? CurrentUser.get() : request.getReviewerId());
         SysUser reviewee = userMapper.selectById(request.getRevieweeId());
         if (reviewee == null) {
-            throw new BusinessException(404, "被评价用户不存在");
+            throw new BusinessException(404, "evaluation.revieweeNotFound");
         }
         String taskTitle = request.getTaskTitle();
         if ((taskTitle == null || taskTitle.isBlank()) && request.getTaskId() != null) {
@@ -96,7 +96,7 @@ public class EvaluationService {
     public UserEvaluation verify(String id) {
         UserEvaluation evaluation = evaluationMapper.selectById(id);
         if (evaluation == null) {
-            throw new BusinessException(404, "评价不存在");
+            throw new BusinessException(404, "evaluation.notFound");
         }
         evaluation.setVerified(1);
         evaluationMapper.updateById(evaluation);

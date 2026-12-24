@@ -4,37 +4,49 @@
    变量名保持兼容，历史页面与组件无需改动即可整体暖化。
    ========================================================================== */
 :root {
-  /* 品牌主色：陶土红（票根 CTA / 主操作） */
-  --color-primary: #d45832;
+  /* 品牌主色：陶土红（票根 CTA / 主操作）
+     无障碍改造：陶土红整体下调约 8% 亮度，保证 #fff8ec 文字在其上的对比度 ≥ 4.5:1
+     （#c0492a ≈ 4.68:1，原 #d45832 仅 3.99:1）；色相与拼贴气质保持不变。
+     hover 态由 --color-primary-light 提供“更深一档”的反馈，避免浅色 hover 掉对比度。 */
+  --color-primary: #c0492a;
   --color-primary-dark: #b8432a;
-  --color-primary-light: #e07a3f;
+  --color-primary-light: #a8441f;
   --color-primary-soft: #fbe9e2;
   --color-primary-soft-2: #f6d9c9;
 
-  /* 功能色（暖调状态色） */
-  --color-warning: #e8a838;        /* 芥末黄：强调 / 待处理 */
+  /* 功能色（暖调状态色）
+     *-fill 系列用于色块/点缀，*-ink 系列用于文字与图标，保证小字号也 ≥ 4.5:1 */
+  --color-warning: #e8a838;        /* 芥末黄：强调 / 待处理（作背景） */
+  --color-warning-ink: #8a6414;    /* 芥末黄文字的可用色 */
   --color-warning-soft: #fbf1da;
-  --color-success: #6f7d4e;        /* 暖橄榄绿：完成 / 可响应 */
+  --color-success: #5f6c40;        /* 暖橄榄绿：完成 / 可响应（文字可用） */
+  --color-success-fill: #6f7d4e;   /* 色块用橄榄绿，保持原视觉 */
   --color-success-soft: #eef1e2;
-  --color-danger: #b84a39;         /* 砖红：紧急 / 错误 */
+  --color-danger: #a83c2c;         /* 砖红：紧急 / 错误（文字与背景均可用） */
   --color-danger-soft: #f7e7e2;
   --color-info: #8a6a45;           /* 暖棕灰：次要信息 */
   --color-info-soft: #f3eadb;
   --color-purple: #9a6b4f;         /* 暖棕（替代冷紫） */
   --color-purple-soft: #f1e7dd;
 
-  /* 中性色：奶油纸 / 牛皮纸 / 咖啡棕文字 */
+  /* 中性色：奶油纸 / 牛皮纸 / 咖啡棕文字
+     文字色全部按“最浅的纸质底色 #f4e9d7”校准，正文 ≥ 4.5:1 */
   --color-bg-page: #f4e9d7;
   --color-bg-card: #fffdf7;
   --color-bg-subtle: #fbf4e6;
   --color-bg-hover: #f1e4cc;
   --color-text-primary: #2a1b12;
   --color-text-secondary: #6b4f3a;
-  --color-text-muted: #9a7e63;
-  --color-text-placeholder: #b79c78;
+  --color-text-muted: #7d603f;
+  --color-text-placeholder: #75583a;
   --color-border: #e3d2b4;
   --color-border-light: #eaddc4;
   --color-border-soft: #f0e6d2;
+
+  /* 键盘焦点环（浅纸底 / 深色底两套，均 ≥ 3:1） */
+  --focus-ring: #2a1b12;
+  --focus-ring-inverse: #ffd76a;
+  --tap-min: 44px;
 
   /* 字体系统（分区职责） */
   --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
@@ -100,25 +112,27 @@
   --transition-base: 0.2s ease;
   --transition-slow: 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Element Plus 主题变量对齐（暖色） */
-  --el-color-primary: #d45832;
-  --el-color-primary-light-3: #e58a68;
-  --el-color-primary-light-5: #ecab90;
-  --el-color-primary-light-7: #f3c9b6;
-  --el-color-primary-light-8: #f7d9cb;
+  /* Element Plus 主题变量对齐（暖色，并按对比度校准） */
+  --el-color-primary: #c0492a;
+  --el-color-primary-light-3: #a8441f;
+  --el-color-primary-light-5: #cf7154;
+  --el-color-primary-light-7: #e5a793;
+  --el-color-primary-light-8: #f0c5b5;
   --el-color-primary-light-9: #fbe9e2;
-  --el-color-primary-dark-2: #b8432a;
-  --el-color-success: #6f7d4e;
+  --el-color-primary-dark-2: #96351c;
+  --el-color-success: #5f6c40;
   --el-color-success-light-9: #eef1e2;
-  --el-color-warning: #e8a838;
+  --el-color-warning: #8a6414;
   --el-color-warning-light-9: #fbf1da;
-  --el-color-danger: #b84a39;
+  --el-color-danger: #a83c2c;
   --el-color-danger-light-9: #f7e7e2;
-  --el-color-info: #8a6a45;
+  --el-color-info: #6b4f3a;
   --el-color-info-light-9: #f3eadb;
   --el-text-color-primary: #2a1b12;
   --el-text-color-regular: #6b4f3a;
-  --el-text-color-secondary: #9a7e63;
+  --el-text-color-secondary: #7d603f;
+  --el-text-color-placeholder: #75583a;
+  --el-text-color-disabled: #7d603f;
   --el-border-color: #e3d2b4;
   --el-border-color-light: #eaddc4;
   --el-border-color-lighter: #f0e6d2;

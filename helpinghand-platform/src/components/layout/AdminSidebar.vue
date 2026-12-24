@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import {
   Odometer, User, Tickets, Document, Connection,
   Star, Setting, Fold, Expand, HomeFilled
@@ -11,25 +12,26 @@ const emit = defineEmits<{ toggle: [] }>()
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 
 const menuGroups = [
   {
-    title: '运营总览',
-    items: [{ label: '数据驾驶舱', path: '/admin/dashboard', icon: Odometer }]
+    labelKey: 'admin.nav.overview',
+    items: [{ labelKey: 'admin.nav.dashboard', path: '/admin/dashboard', icon: Odometer }]
   },
   {
-    title: '业务管理',
+    labelKey: 'admin.nav.operation',
     items: [
-      { label: '用户管理', path: '/admin/users', icon: User },
-      { label: '悬赏管理', path: '/admin/tasks', icon: Tickets },
-      { label: '订单管理', path: '/admin/orders', icon: Document },
-      { label: '智能匹配管理', path: '/admin/matches', icon: Connection },
-      { label: '评价管理', path: '/admin/reviews', icon: Star }
+      { labelKey: 'admin.nav.users', path: '/admin/users', icon: User },
+      { labelKey: 'admin.nav.tasks', path: '/admin/tasks', icon: Tickets },
+      { labelKey: 'admin.nav.orders', path: '/admin/orders', icon: Document },
+      { labelKey: 'admin.nav.matches', path: '/admin/matches', icon: Connection },
+      { labelKey: 'admin.nav.reviews', path: '/admin/reviews', icon: Star }
     ]
   },
   {
-    title: '平台配置',
-    items: [{ label: '系统设置', path: '/admin/settings', icon: Setting }]
+    labelKey: 'admin.nav.config',
+    items: [{ labelKey: 'admin.nav.settings', path: '/admin/settings', icon: Setting }]
   }
 ]
 
@@ -40,47 +42,78 @@ const isActive = (path: string) => route.path === path
   <aside class="admin-sidebar" :class="{ collapsed }">
     <div class="sidebar-brand">
       <AppLogo v-if="!collapsed" size="sm" :subtitle="false" to="/admin/dashboard" />
-      <button v-else class="mini-logo" type="button" @click="router.push('/admin/dashboard')">
-        <svg viewBox="0 0 24 24" fill="none">
+      <button v-else class="mini-logo" type="button" :aria-label="t('admin.homeAria')" @click="router.push('/admin/dashboard')">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
           <path d="M12 21S3 15.5 3 9.5C3 5.5 8 3.5 12 8C16 3.5 21 5.5 21 9.5C21 15.5 12 21 12 21Z" fill="currentColor" />
           <path d="M7.5 12H10L11.5 9.5L14 14L15.5 12H17" stroke="#fff" stroke-width="1.6" stroke-linecap="round" />
         </svg>
       </button>
-      <span v-if="!collapsed" class="brand-tag">ADMIN</span>
+      <span v-if="!collapsed" class="brand-tag" aria-hidden="true">{{ t('admin.brandTag') }}</span>
     </div>
 
-    <nav class="sidebar-nav">
-      <div v-for="group in menuGroups" :key="group.title" class="menu-group">
-        <p v-if="!collapsed" class="group-title">{{ group.title }}</p>
+    <nav id="admin-sidebar-nav" class="sidebar-nav" :aria-label="t('admin.mainNav')">
+      <div
+        v-for="group in menuGroups"
+        :key="group.labelKey"
+        class="menu-group"
+        role="group"
+        :aria-label="t(group.labelKey)"
+      >
+        <p v-if="!collapsed" class="group-title">{{ t(group.labelKey) }}</p>
         <button
           v-for="item in group.items"
           :key="item.path"
           type="button"
           class="menu-item"
           :class="{ active: isActive(item.path) }"
-          :title="item.label"
+          :aria-current="isActive(item.path) ? 'page' : undefined"
+          :title="t(item.labelKey)"
           @click="router.push(item.path)"
         >
-          <el-icon :size="17"><component :is="item.icon" /></el-icon>
-          <span v-if="!collapsed">{{ item.label }}</span>
+          <el-icon :size="17" aria-hidden="true"><component :is="item.icon" /></el-icon>
+          <span v-if="!collapsed">{{ t(item.labelKey) }}</span>
+          <span v-else class="sr-only">{{ t(item.labelKey) }}</span>
         </button>
       </div>
     </nav>
 
     <div class="sidebar-foot">
-      <button class="foot-link" type="button" :title="collapsed ? '返回用户端' : ''" @click="router.push('/home')">
-        <el-icon :size="16"><HomeFilled /></el-icon>
-        <span v-if="!collapsed">返回用户端</span>
+      <button
+        class="foot-link"
+        type="button"
+        :title="collapsed ? t('admin.backToSite') : ''"
+        :aria-label="t('admin.backToSiteAria')"
+        @click="router.push('/home')"
+      >
+        <el-icon :size="16" aria-hidden="true"><HomeFilled /></el-icon>
+        <span v-if="!collapsed">{{ t('admin.backToSite') }}</span>
       </button>
-      <button class="collapse-button" type="button" @click="emit('toggle')">
-        <el-icon :size="16"><component :is="collapsed ? Expand : Fold" /></el-icon>
-        <span v-if="!collapsed">收起侧边栏</span>
+      <button
+        class="collapse-button"
+        type="button"
+        :aria-expanded="!collapsed"
+        aria-controls="admin-sidebar-nav"
+        :aria-label="t('admin.toggleAria')"
+        @click="emit('toggle')"
+      >
+        <el-icon :size="16" aria-hidden="true"><component :is="collapsed ? Expand : Fold" /></el-icon>
+        <span v-if="!collapsed">{{ t('nav.collapse') }}</span>
       </button>
     </div>
   </aside>
 </template>
 
 <style scoped lang="scss">
+/* 英文菜单名更长：略缩小字号，保证「智能匹配管理」等条目不换行 */
+html[lang='en-US'] .menu-item {
+  font-size: var(--text-sm);
+  padding-inline: 10px;
+}
+
+html[lang='en-US'] .group-title {
+  letter-spacing: 0.04em;
+}
+
 .admin-sidebar {
   position: fixed;
   top: 0;
@@ -146,7 +179,7 @@ const isActive = (path: string) => route.path === path
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 38px;
+  min-height: var(--tap-min);
   margin-bottom: 2px;
   padding: 0 11px;
   border: 0;
@@ -177,7 +210,7 @@ const isActive = (path: string) => route.path === path
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 34px;
+  min-height: var(--tap-min);
   padding: 0 11px;
   border: 0;
   border-radius: var(--radius-sm);

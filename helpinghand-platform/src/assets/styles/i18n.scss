@@ -1,0 +1,49 @@
+/* ==========================================================================
+   国际化视觉适配：仅调整字体与字距，不改动暖色拼贴的色板、胶带、印章、票根。
+   英文文案普遍比中文长 30%~50%，因此这里只做两件事：
+   1) html[lang='en-US'] 下切换到更适合拉丁字母的无衬线字体栈；
+   2) 收紧英文的字距与行高，避免按钮、标签、导航在 1366px 下换行或溢出。
+   ========================================================================== */
+html[lang='en-US'] {
+  --font-sans:
+    'Inter', 'Segoe UI', 'Helvetica Neue', -apple-system, 'Noto Sans', sans-serif;
+  --font-ui: var(--font-sans);
+  --font-slogan: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-note: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', var(--font-sans);
+  --font-data: 'Barlow Condensed', 'DIN Alternate', 'Roboto Mono', Consolas, monospace;
+  --font-stamp: 'Courier New', 'Roboto Mono', monospace;
+  --font-number: var(--font-sans);
+}
+
+html[lang='en-US'] body {
+  letter-spacing: 0;
+  word-spacing: 0.02em;
+}
+
+/* 英文标题略微收字距，保持拼贴标题的紧凑感 */
+html[lang='en-US'] h1,
+html[lang='en-US'] h2,
+html[lang='en-US'] h3 {
+  letter-spacing: -0.01em;
+}
+
+/* 按钮与标签：英文用动词短语后普遍更长，允许轻微压缩字距但绝不缩小点击区域 */
+html[lang='en-US'] .btn-sticker,
+html[lang='en-US'] .el-button,
+html[lang='en-US'] .nav-link {
+  letter-spacing: 0.01em;
+}
+
+/* 票根/印章类装饰文案在英文下保持等宽字体但降低字距，避免溢出贴纸边界 */
+html[lang='en-US'] .stamp,
+html[lang='en-US'] .ticket,
+html[lang='en-US'] .tape-label {
+  letter-spacing: 0.04em;
+}
+
+/* 长英文单词在极窄容器中允许断行，避免横向溢出 */
+html[lang='en-US'] .task-card__title,
+html[lang='en-US'] .card-title,
+html[lang='en-US'] .notice-title {
+  overflow-wrap: anywhere;
+}

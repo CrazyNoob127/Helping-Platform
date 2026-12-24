@@ -23,7 +23,7 @@
 # 1. 安装依赖（已安装可跳过）
 npm install
 
-# 2. 启动开发服务器，默认 http://localhost:5173
+# 2. 启动开发服务器，默认 http://localhost:5174（原 5173 已被其他实例占用）
 npm run dev
 
 # 3. 生产构建（含 vue-tsc 类型检查）
@@ -31,6 +31,20 @@ npm run build
 
 # 4. 预览构建产物
 npm run preview
+```
+
+端口与后端地址集中在 `.env.development` 管理，`vite.config.ts` 只读取变量、不写死：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | `/api` | 业务代码请求前缀，经 Vite 代理转发，保持接口路径结构不变 |
+| `VITE_DEV_PORT` | `5174` | 前端开发端口（原 5173） |
+| `VITE_PROXY_TARGET` | `http://localhost:8081` | 代理目标，对应后端 `server.port`（原 8080） |
+
+```bash
+# 端口继续冲突时的备选
+npm run dev:5175     # 固定 5175（strictPort，占不到会直接报错）
+# 或修改 .env.development 中的 VITE_DEV_PORT；后端换端口时同步改 VITE_PROXY_TARGET
 ```
 
 演示账号：`demo` / `123456`（登录页提供「一键填入」）。账号体系为纯前端模拟，不开放注册。

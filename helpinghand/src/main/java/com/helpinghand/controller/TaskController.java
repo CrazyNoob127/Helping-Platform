@@ -63,13 +63,13 @@ public class TaskController {
     @Operation(summary = "发布悬赏")
     @PostMapping({"/tasks", "/task"})
     public Result<RewardTask> create(@RequestBody RewardTask payload) {
-        return Result.success("发布成功", taskService.create(payload, CurrentUser.get()));
+        return Result.success("task.published", taskService.create(payload, CurrentUser.get()));
     }
 
     @Operation(summary = "修改悬赏")
     @PutMapping({"/tasks/{id}", "/task/{id}"})
     public Result<RewardTask> update(@PathVariable String id, @RequestBody RewardTask payload) {
-        return Result.success("修改成功", taskService.update(id, payload));
+        return Result.success("task.updated", taskService.update(id, payload));
     }
 
     @Operation(summary = "删除悬赏")

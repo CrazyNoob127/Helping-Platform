@@ -1,11 +1,16 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import UserNavbar from '../components/layout/UserNavbar.vue'
+
+const { t } = useI18n()
 </script>
 
 <template>
   <div class="user-layout">
+    <!-- 跳到主内容：键盘用户第一个 Tab 即可跳过导航直达正文 -->
+    <a class="skip-link" href="#main-content">{{ t('a11y.skipToMain') }}</a>
     <UserNavbar />
-    <main class="user-main">
+    <main id="main-content" class="user-main" tabindex="-1">
       <router-view v-slot="{ Component }">
         <transition name="fade-slide" mode="out-in">
           <component :is="Component" />
@@ -15,16 +20,16 @@ import UserNavbar from '../components/layout/UserNavbar.vue'
     <footer class="user-footer">
       <div class="footer-inner">
         <div class="footer-brand">
-          <strong>搭把手</strong>
-          <span>有急难，身边帮 · 让善意发生</span>
+          <strong>{{ t('common.appName') }}</strong>
+          <span>{{ t('common.footerSlogan') }}</span>
         </div>
-        <div class="footer-links">
-          <router-link to="/tasks">悬赏大厅</router-link>
-          <router-link to="/matching">智能匹配</router-link>
-          <router-link to="/messages">消息中心</router-link>
-          <router-link to="/profile">个人中心</router-link>
-        </div>
-        <span class="footer-copy">© 2026 搭把手互帮互助平台 · 课程演示项目</span>
+        <nav class="footer-links" :aria-label="t('common.footerNav')">
+          <router-link to="/tasks">{{ t('nav.hall') }}</router-link>
+          <router-link to="/matching">{{ t('nav.matching') }}</router-link>
+          <router-link to="/messages">{{ t('nav.messages') }}</router-link>
+          <router-link to="/profile">{{ t('nav.profile') }}</router-link>
+        </nav>
+        <span class="footer-copy">{{ t('common.footerCopy') }}</span>
       </div>
     </footer>
   </div>
@@ -43,6 +48,14 @@ import UserNavbar from '../components/layout/UserNavbar.vue'
   max-width: var(--layout-max);
   margin: 0 auto;
   padding: 24px var(--layout-gutter) 40px;
+}
+/* 主内容被程序化聚焦（如 skip link 跳转）时不额外画焦点环 */
+.user-main:focus {
+  outline: none;
+}
+.user-main:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 4px;
 }
 .user-footer {
   border-top: 1.5px dashed #d8c39e;
@@ -64,7 +77,7 @@ import UserNavbar from '../components/layout/UserNavbar.vue'
 .footer-links { display: flex; gap: 16px; }
 .footer-links a { color: var(--color-text-secondary); font-size: var(--text-xs); }
 .footer-links a:hover { color: var(--color-primary); }
-.footer-copy { color: var(--color-text-placeholder); font-size: 10px; }
+.footer-copy { color: var(--color-text-placeholder); font-size: 11px; }
 
 @media (max-width: 900px) {
   .user-main { padding: 16px var(--space-4) 28px; }

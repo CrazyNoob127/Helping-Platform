@@ -2,6 +2,9 @@ package com.helpinghand.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.helpinghand.common.BusinessException;
+import com.helpinghand.common.EnumLabels;
+import com.helpinghand.common.LangTags;
+import com.helpinghand.common.Messages;
 import com.helpinghand.common.IdGenerator;
 import com.helpinghand.dto.MatchCandidate;
 import com.helpinghand.dto.MatchRequest;
@@ -43,15 +46,24 @@ public class MatchService {
     /** 最高分达到该值即视为「首选帮助者」 */
     private static final int FIRST_PICK_SCORE = 88;
 
+    /** 命中沟通语言条件的候选人在综合得分上的额外加分（同时排序优先） */
+    private static final int LANG_BONUS = 6;
+
     @Transactional
     public MatchResult run(MatchRequest request) {
         if (request.getTaskId() == null || request.getTaskId().isBlank()) {
-            throw new BusinessException("请选择要匹配的悬赏任务");
+            throw new BusinessException("match.taskRequired");
         }
         RewardTask task = taskService.detail(request.getTaskId());
         double maxDistance = request.getMaxDistance() == null ? 3.0 : request.getMaxDistance();
         double[] weights = configService.weights();
         int threshold = configService.matchThreshold();
+
+        // 沟通语言条件：请求显式传入（用户自填 / 个人偏好）优先；留空时回退到任务自身的语言要求；都没有则不限语言
+        List<String> requestLangs = request.getLangTags() == null
+                ? new ArrayList<>() : LangTags.normalize(request.getLangTags());
+        List<String> taskLangs = task.getLangTags() == null ? new ArrayList<>() : task.getLangTags();
+        List<String> conditionLangs = requestLangs.isEmpty() ? new ArrayList<>(taskLangs) : requestLangs;
 
         List<SysUser> users = userMapper.selectList(new LambdaQueryWrapper<SysUser>()
                 .ne(SysUser::getRole, "管理员")
@@ -64,21 +76,26 @@ public class MatchService {
                 continue;
             }
             List<String> skills = userService.skillsOf(user.getId());
-            MatchCandidate candidate = score(task, user, skills, distanceKm, weights);
+            List<String> userLangs = LangTags.split(user.getLangTagsText());
+            MatchCandidate candidate = score(task, user, skills, userLangs, conditionLangs, distanceKm, weights);
             // 低于管理端配置阈值的候选人不推荐
             if (candidate.getScore() < threshold) {
                 continue;
             }
             candidates.add(candidate);
         }
-        candidates.sort(Comparator.comparing(MatchCandidate::getScore).reversed());
+        // 语言条件命中的候选人优先，其次按综合得分倒序
+        candidates.sort(Comparator.comparing((MatchCandidate c) -> Boolean.TRUE.equals(c.getLangMatched()))
+                .reversed()
+                .thenComparing(MatchCandidate::getScore, Comparator.reverseOrder()));
         if (candidates.size() > 8) {
             candidates = new ArrayList<>(candidates.subList(0, 8));
         }
 
-        int best = candidates.isEmpty() ? 0 : candidates.get(0).getScore();
+        int best = candidates.stream().mapToInt(MatchCandidate::getScore).max().orElse(0);
         int average = candidates.isEmpty() ? 0
                 : (int) Math.round(candidates.stream().mapToInt(MatchCandidate::getScore).average().orElse(0));
+        int langMatchedCount = (int) candidates.stream().filter(c -> Boolean.TRUE.equals(c.getLangMatched())).count();
 
         MatchRecord record = new MatchRecord();
         record.setId(IdGenerator.matchId());
@@ -105,7 +122,7 @@ public class MatchService {
             item.setDistanceKm(BigDecimal.valueOf(candidate.getDistanceKm()));
             item.setSkillScore(candidate.getSkillScore());
             item.setCreditScore(candidate.getCreditScore());
-            item.setReasons(String.join("；", candidate.getReasons()));
+            item.setReasons(String.join(Messages.isEnglish() ? "; " : "；", candidate.getReasons()));
             item.setSortNo(sort++);
             matchRecordItemMapper.insert(item);
         }
@@ -118,13 +135,25 @@ public class MatchService {
         result.setBestScore(best);
         result.setAverageScore(average);
         result.setCandidates(candidates);
+        result.setLangTags(conditionLangs);
+        result.setLangMatchNote(langConditionNote(conditionLangs));
+        result.setLangMatchedCount(langMatchedCount);
         return result;
     }
 
+    /** 本次匹配语言条件的说明（按请求语言本地化） */
+    private String langConditionNote(List<String> conditionLangs) {
+        if (conditionLangs == null || conditionLangs.isEmpty()) {
+            return Messages.t("match.langNote.conditionNone");
+        }
+        return Messages.t("match.langNote.condition", String.join(" / ", conditionLangs));
+    }
+
     /**
-     * 单个候选人的评分计算。
+     * 单个候选人的评分计算：在原有权重得分基础上，语言条件命中额外加 {@value #LANG_BONUS} 分并给出说明。
      */
     private MatchCandidate score(RewardTask task, SysUser user, List<String> skills,
+                                 List<String> userLangs, List<String> conditionLangs,
                                  double distanceKm, double[] weights) {
         int distanceScore = (int) Math.round(100 - distanceKm * 22);
         distanceScore = Math.max(20, Math.min(100, distanceScore));
@@ -151,35 +180,43 @@ public class MatchService {
         int idleScore = "空闲".equals(user.getIdleStatus()) ? 100 : 55;
 
         // 权重来自 sys_config，管理端「系统设置」保存后即时生效
-        int total = (int) Math.round(distanceScore * weights[0] / 100
+        int base = (int) Math.round(distanceScore * weights[0] / 100
                 + skillScore * weights[1] / 100
                 + creditScore * weights[2] / 100
                 + completionScore * weights[3] / 100
                 + idleScore * weights[4] / 100);
+
+        // 沟通语言：自由文本宽松匹配（包含 / 忽略大小写 / 同义词），命中则加分并优先排序
+        List<String> matchedLangs = LangTags.matchedTags(userLangs, conditionLangs);
+        boolean langMatched = !matchedLangs.isEmpty();
+        int total = base + (langMatched ? LANG_BONUS : 0);
         total = Math.max(30, Math.min(99, total));
 
         List<String> reasons = new ArrayList<>();
+        if (langMatched) {
+            reasons.add(Messages.t("match.reason.languageMatch", String.join(" / ", matchedLangs)));
+        }
         if (distanceKm <= 1.0) {
-            reasons.add("距离 " + trimDistance(distanceKm) + " km，通勤成本低");
+            reasons.add(Messages.t("match.reason.nearDistance", trimDistance(distanceKm)));
         } else if (distanceKm <= 2.0) {
-            reasons.add("距离 " + trimDistance(distanceKm) + " km，在可接受范围");
+            reasons.add(Messages.t("match.reason.acceptableDistance", trimDistance(distanceKm)));
         }
         if (matchedSkills > 0) {
-            reasons.add("技能与任务高度匹配");
+            reasons.add(Messages.t("match.reason.skillMatch"));
         } else if (task.getCategory() != null && task.getCategory().equals(user.getMainCategory())) {
-            reasons.add("擅长" + user.getMainCategory() + "类任务");
+            reasons.add(Messages.t("match.reason.skillCategory", EnumLabels.category(user.getMainCategory())));
         }
         if (rating >= 4.8) {
-            reasons.add("历史评分 " + rating + " 分");
+            reasons.add(Messages.t("match.reason.rating", String.valueOf(rating)));
         }
         if (completionScore >= 95) {
-            reasons.add("历史完成率 " + completionScore + "%");
+            reasons.add(Messages.t("match.reason.completion", completionScore));
         }
         if ("空闲".equals(user.getIdleStatus())) {
-            reasons.add("当前空闲，可立即接单");
+            reasons.add(Messages.t("match.reason.idle"));
         }
         if (reasons.isEmpty()) {
-            reasons.add("社区内的热心邻居");
+            reasons.add(Messages.t("match.reason.neighbor"));
         }
 
         MatchCandidate candidate = new MatchCandidate();
@@ -199,6 +236,15 @@ public class MatchService {
         candidate.setCreditScore(creditScore);
         candidate.setDistanceScore(distanceScore);
         candidate.setReasons(reasons.stream().limit(3).collect(Collectors.toList()));
+        candidate.setLangTags(userLangs);
+        candidate.setLangMatched(langMatched);
+        if (langMatched) {
+            candidate.setLangMatchNote(Messages.t("match.langNote.matched", String.join(" / ", matchedLangs)));
+        } else if (userLangs.isEmpty()) {
+            candidate.setLangMatchNote(Messages.t("match.langNote.none"));
+        } else {
+            candidate.setLangMatchNote(Messages.t("match.langNote.unmatched", String.join(" / ", userLangs)));
+        }
         return candidate;
     }
 

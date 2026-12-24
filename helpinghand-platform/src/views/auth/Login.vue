@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { tList } from '@/i18n'
 import {
   ArrowRight,
   Lock,
@@ -14,10 +16,16 @@ import {
 import { useUserStore } from '../../stores/user'
 import { login as loginApi } from '../../api/auth'
 import { fetchOverview } from '../../api/overview'
+import LangSwitcher from '../../components/common/LangSwitcher.vue'
+import { currentLocale } from '../../i18n'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+const { t } = useI18n()
+
+/** 中文拼贴用「搭」字做印章，英文用 HH 缩写，宽度基本一致，不会撑破贴纸 */
+const logoMark = computed(() => (currentLocale.value === 'zh-CN' ? '搭' : 'HH'))
 
 /* ===================== 海报数据：来自后端 /api/overview 实时统计 ===================== */
 const live = reactive({
@@ -47,15 +55,51 @@ onMounted(() => {
     })
 })
 
+/* ===================== 拼贴装饰文案：随语言切换 ===================== */
+interface TicketItem {
+  icon: string
+  title: string
+  tag: string
+  meta: string
+}
+interface PolaroidItem {
+  initial: string
+  name: string
+  distance: string
+  state: 'ok' | 'busy'
+  stateText: string
+}
+interface FlowItem {
+  chip: string
+  title: string
+  desc: string
+}
+
+const tickets = computed(() => tList<TicketItem>('auth.tickets'))
+const polaroids = computed(() => tList<PolaroidItem>('auth.polaroids'))
+const streets = computed(() => tList<string>('auth.streets'))
+const nodeInitials = computed(() => tList<string>('auth.nodeInitials'))
+const flowSteps = computed(() => tList<FlowItem>('auth.flow'))
+const radarLabels = computed(() => tList<string>('auth.radarLabels'))
+const ticketPapers = ['t1', 't2', 't3', 't4', 't5']
+const ticketTags = ['tag-mustard', 'tag-brick', 'tag-olive', 'tag-kraft', 'tag-terra']
+const photoClasses = ['photo-1', 'photo-2', 'photo-3']
+const polaroidClasses = ['p1', 'p2', 'p3']
+
 /* ===================== 登录弹窗开关（居中悬浮卡片） ===================== */
 const modalOpen = ref(false)
 const modalCardRef = ref<HTMLElement | null>(null)
+/** 错误提示区：出错后移入焦点，便于键盘/读屏用户立即复查 */
+const errorBoxRef = ref<HTMLElement | null>(null)
 /** 打开弹窗前的焦点元素（即「登录」入口按钮），关闭后归还焦点 */
 let lastFocusedElement: HTMLElement | null = null
 
 function openModal() {
   lastFocusedElement = (document.activeElement as HTMLElement | null) ?? null
-  formError.value = ''
+  errorState.key = ''
+  errorState.text = ''
+  loading.value = false
+  showPassword.value = false
   modalOpen.value = true
 }
 
@@ -67,29 +111,37 @@ function closeModal() {
 const form = reactive({ username: 'demo', password: '123456' })
 const showPassword = ref(false)
 const loading = ref(false)
-/** 弹窗内联错误提示 */
-const formError = ref('')
-const passwordType = computed(() => showPassword.value ? 'text' : 'password')
+/** 错误提示：本地校验存 key（随语言切换重新翻译），后端返回存原文（UGC / 已本地化的提示） */
+const errorState = reactive({ key: '', text: '' })
+const formError = computed(() => (errorState.key ? t(errorState.key) : errorState.text))
+const passwordType = computed(() => (showPassword.value ? 'text' : 'password'))
 
 function fillDemo() {
   form.username = 'demo'
   form.password = '123456'
-  formError.value = ''
-  ElMessage.success('已填入演示账号')
+  errorState.key = ''
+  errorState.text = ''
+  ElMessage.success(t('auth.filledDemo'))
 }
 
 function clearError() {
-  if (formError.value) formError.value = ''
+  if (errorState.key || errorState.text) {
+    errorState.key = ''
+    errorState.text = ''
+  }
 }
 
 async function handleLogin() {
   // 提交中禁止重复提交
   if (loading.value) return
   if (!form.username.trim() || !form.password.trim()) {
-    formError.value = '请输入账号和密码'
+    errorState.key = 'auth.errorEmpty'
+    errorState.text = ''
+    await focusErrorBox()
     return
   }
-  formError.value = ''
+  errorState.key = ''
+  errorState.text = ''
   loading.value = true
   try {
     const result = await loginApi({
@@ -97,7 +149,7 @@ async function handleLogin() {
       password: form.password
     })
     userStore.setSession(result)
-    ElMessage.success(`登录成功，欢迎回来 ${result.nickname}`)
+    ElMessage.success(t('auth.success', { name: result.nickname }))
     // 登录成功后按原有逻辑处理：优先回跳来源页，其次管理员端，最后首页
     const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
       ? route.query.redirect
@@ -106,10 +158,18 @@ async function handleLogin() {
     modalOpen.value = false
     await router.replace(target)
   } catch (error) {
-    formError.value = error instanceof Error ? error.message : '登录失败，请稍后重试'
+    errorState.key = ''
+    errorState.text = error instanceof Error ? error.message : t('auth.failed')
+    await focusErrorBox()
   } finally {
     loading.value = false
   }
+}
+
+/** 错误汇总可聚焦：出错后把焦点移到 role=alert 的错误框（可 Tab 回到输入框修正） */
+async function focusErrorBox() {
+  await nextTick()
+  errorBoxRef.value?.focus()
 }
 
 /* ===================== 滚动锁定（含滚动条宽度补偿，避免布局抖动） ===================== */
@@ -191,7 +251,8 @@ watch(modalOpen, async (open) => {
 
 /* 关闭动画结束后：清理临时状态并把焦点还给「登录」入口按钮 */
 function handleAfterLeave() {
-  formError.value = ''
+  errorState.key = ''
+  errorState.text = ''
   loading.value = false
   showPassword.value = false
 
@@ -210,6 +271,10 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="login-page">
+    <!-- 页面唯一 h1：视觉上由拼贴海报标题呈现，语义上提供可读的页面主标题 -->
+    <h1 class="sr-only">{{ t('auth.h1') }}</h1>
+    <!-- 语言切换：绝对定位在右上角，不参与拼贴布局 -->
+    <LangSwitcher class="login-lang-switcher" />
     <!-- ============ 暖调基底：奶油纸 / 牛皮纸渐变 + 暖网格 + 噪点 + 咖啡渍 + 暗角 ============ -->
     <div class="bg-warm" aria-hidden="true"></div>
     <div class="bg-grid-warm" aria-hidden="true"></div>
@@ -244,63 +309,36 @@ onBeforeUnmount(() => {
         <span class="paperclip paperclip-title"></span>
         <span class="slogan-pin"></span>
         <div class="paper-brand">
-          <span class="paper-logo">搭</span>
-          <span class="paper-brand-text">搭把手 · 社区互助平台</span>
-          <span class="paper-en">NEIGHBORHOOD HELP</span>
+          <span class="paper-logo">{{ logoMark }}</span>
+          <span class="paper-brand-text">{{ t('auth.brandLine') }}</span>
+          <span class="paper-en">{{ t('auth.brandEn') }}</span>
         </div>
-        <h1 class="slogan">
-          <span class="slogan-line slogan-1">有急难</span>
-          <span class="slogan-line slogan-2"><em>身边帮</em></span>
-        </h1>
+        <div class="slogan" aria-hidden="true">
+          <span class="slogan-line slogan-1">{{ t('auth.slogan1') }}</span>
+          <span class="slogan-line slogan-2"><em>{{ t('auth.slogan2') }}</em></span>
+        </div>
         <div class="slogan-sub">
-          <span class="sub-tag">发布任务 · 就近匹配</span>
-          <span class="sub-tag sub-tag-2">让善意在附近发生</span>
+          <span class="sub-tag">{{ t('auth.subTag1') }}</span>
+          <span class="sub-tag sub-tag-2">{{ t('auth.subTag2') }}</span>
         </div>
-        <div class="postmark"><span>就近<br />匹配</span></div>
-        <div class="halftone"><span>邻里<br />互助</span></div>
+        <div class="postmark"><span>{{ t('auth.postmark1') }}<br />{{ t('auth.postmark2') }}</span></div>
+        <div class="halftone"><span>{{ t('auth.halftone1') }}<br />{{ t('auth.halftone2') }}</span></div>
       </section>
 
       <!-- 左下：5 张错位叠放的任务工单纸片 -->
       <div class="tickets">
-        <article class="ticket t1">
+        <article
+          v-for="(ticket, index) in tickets"
+          :key="`ticket-${index}`"
+          class="ticket"
+          :class="ticketPapers[index]"
+        >
           <span class="tape tape-ticket"></span>
           <div class="ticket-head">
-            <strong><span class="ticket-ico">📦</span>代取快递</strong>
-            <span class="ticket-tag tag-mustard">生活代办</span>
+            <strong><span class="ticket-ico">{{ ticket.icon }}</span>{{ ticket.title }}</strong>
+            <span class="ticket-tag" :class="ticketTags[index]">{{ ticket.tag }}</span>
           </div>
-          <p class="ticket-meta"><i class="loc-dot"></i>阳光社区 · 约 120m · 10:24</p>
-        </article>
-        <article class="ticket t2">
-          <span class="tape tape-ticket"></span>
-          <div class="ticket-head">
-            <strong><span class="ticket-ico">🔧</span>修水龙头</strong>
-            <span class="ticket-tag tag-brick">技能维修</span>
-          </div>
-          <p class="ticket-meta"><i class="loc-dot"></i>3 栋 · 约 260m · 紧急</p>
-        </article>
-        <article class="ticket t3">
-          <span class="tape tape-ticket"></span>
-          <div class="ticket-head">
-            <strong><span class="ticket-ico">🐕</span>代遛狗</strong>
-            <span class="ticket-tag tag-olive">陪伴宠物</span>
-          </div>
-          <p class="ticket-meta"><i class="loc-dot"></i>中央花园 · 约 80m</p>
-        </article>
-        <article class="ticket t4">
-          <span class="tape tape-ticket"></span>
-          <div class="ticket-head">
-            <strong><span class="ticket-ico">🚚</span>帮忙搬家</strong>
-            <span class="ticket-tag tag-kraft">体力互助</span>
-          </div>
-          <p class="ticket-meta"><i class="loc-dot"></i>7 栋 · 约 340m · 周末</p>
-        </article>
-        <article class="ticket t5">
-          <span class="tape tape-ticket"></span>
-          <div class="ticket-head">
-            <strong><span class="ticket-ico">💊</span>代取药</strong>
-            <span class="ticket-tag tag-terra">跑腿代办</span>
-          </div>
-          <p class="ticket-meta"><i class="loc-dot"></i>社区药房 · 约 150m</p>
+          <p class="ticket-meta"><i class="loc-dot"></i>{{ ticket.meta }}</p>
         </article>
       </div>
 
@@ -315,9 +353,9 @@ onBeforeUnmount(() => {
           <div class="map-block b4"></div>
           <div class="map-road road-h"></div>
           <div class="map-road road-v"></div>
-          <span class="street-name sn1">阳光社区路</span>
-          <span class="street-name sn2">幸福里巷</span>
-          <span class="street-name sn3">邻里街</span>
+          <span class="street-name sn1">{{ streets[0] }}</span>
+          <span class="street-name sn2">{{ streets[1] }}</span>
+          <span class="street-name sn3">{{ streets[2] }}</span>
           <svg class="map-links" viewBox="0 0 400 300" preserveAspectRatio="none">
             <path d="M200 150 L118 86" />
             <path d="M200 150 L292 96" />
@@ -329,62 +367,57 @@ onBeforeUnmount(() => {
           <div class="radar-ring ring-100"></div>
           <div class="radar-ring ring-300"></div>
           <div class="radar-ring ring-1km"></div>
-          <span class="radar-label l100">100m</span>
-          <span class="radar-label l300">300m</span>
-          <span class="radar-label l1km">1km</span>
+          <span class="radar-label l100">{{ radarLabels[0] }}</span>
+          <span class="radar-label l300">{{ radarLabels[1] }}</span>
+          <span class="radar-label l1km">{{ radarLabels[2] }}</span>
           <div class="map-pin"><span></span></div>
-          <div class="map-node n1">林</div>
-          <div class="map-node n2">陈</div>
-          <div class="map-node n3">周</div>
-          <div class="map-node n4">吴</div>
-          <div class="map-node n5">王</div>
-          <div class="map-node n6">赵</div>
-          <span class="map-match-tag">匹配中…</span>
+          <div class="map-node n1">{{ nodeInitials[0] }}</div>
+          <div class="map-node n2">{{ nodeInitials[1] }}</div>
+          <div class="map-node n3">{{ nodeInitials[2] }}</div>
+          <div class="map-node n4">{{ nodeInitials[3] }}</div>
+          <div class="map-node n5">{{ nodeInitials[4] }}</div>
+          <div class="map-node n6">{{ nodeInitials[5] }}</div>
+          <span class="map-match-tag">{{ t('auth.matchTag') }}</span>
         </div>
       </section>
 
       <!-- 右下：3 张拍立得邻居卡片 -->
-      <div class="polaroid p1">
-        <div class="polaroid-photo photo-1">林</div>
+      <div
+        v-for="(item, index) in polaroids"
+        :key="`polaroid-${index}`"
+        class="polaroid"
+        :class="polaroidClasses[index]"
+      >
+        <div class="polaroid-photo" :class="photoClasses[index]">{{ item.initial }}</div>
         <div class="polaroid-caption">
-          <strong>林同学</strong>
-          <span class="polaroid-meta">120m · <b class="ok">可立即响应</b></span>
-        </div>
-      </div>
-      <div class="polaroid p2">
-        <div class="polaroid-photo photo-2">陈</div>
-        <div class="polaroid-caption">
-          <strong>陈阿姨</strong>
-          <span class="polaroid-meta">260m · <b class="busy">已接单</b></span>
-        </div>
-      </div>
-      <div class="polaroid p3">
-        <div class="polaroid-photo photo-3">王</div>
-        <div class="polaroid-caption">
-          <strong>王师傅</strong>
-          <span class="polaroid-meta">80m · <b class="ok">可立即响应</b></span>
+          <strong>{{ item.name }}</strong>
+          <span class="polaroid-meta">
+            {{ item.distance }} · <b :class="item.state">{{ item.stateText }}</b>
+          </span>
         </div>
       </div>
 
       <!-- 边缘填充：便利贴 / 印章 / 条形码票根 / 胶带 / 坐标十字 / 手绘箭头 -->
       <div class="sticky-note note-a">
         <span class="tape tape-note"></span>
-        急单优先<br /><strong>{{ live.responseMinutes }} 分钟响应</strong>
+        {{ t('auth.noteUrgent') }}<br /><strong>{{ t('auth.noteResponse', { n: live.responseMinutes }) }}</strong>
       </div>
       <div class="sticky-note note-b">
         <span class="tape tape-note"></span>
-        平台已入驻<br /><strong>{{ live.userCount }} 位邻居</strong>
+        {{ t('auth.noteOnboard') }}<br /><strong>{{ t('auth.noteNeighbors', { n: live.userCount }) }}</strong>
       </div>
-      <div class="stamp-round">邻里互助<br />就近匹配</div>
-      <div class="top-tag"><span>📮</span>发布任务 · 就近匹配</div>
-      <div class="bottom-tag">📍 {{ live.nearest }} 内邻居可响应</div>
-      <div class="board-note"><span>✎</span> 就近匹配<br />{{ live.responseMinutes }} 分钟内响应</div>
+      <div class="stamp-round">{{ t('auth.stamp1') }}<br />{{ t('auth.stamp2') }}</div>
+      <div class="top-tag"><span>📮</span>{{ t('auth.topTag') }}</div>
+      <div class="bottom-tag">📍 {{ t('auth.bottomTag', { dist: live.nearest }) }}</div>
+      <div class="board-note">
+        <span>✎</span> {{ t('auth.boardNote1') }}<br />{{ t('auth.boardNote2', { n: live.responseMinutes }) }}
+      </div>
       <div class="barcode-stub">
-        <span class="barcode-title">搭把手 · 互助票</span>
+        <span class="barcode-title">{{ t('auth.barcodeTitle') }}</span>
         <div class="barcode-bars">
           <i v-for="n in 22" :key="n" :style="{ width: (n % 4 === 0 ? 3 : 1.5) + 'px' }"></i>
         </div>
-        <span class="barcode-no">NO.20261223</span>
+        <span class="barcode-no">{{ t('auth.barcodeNo') }}</span>
       </div>
       <span class="coord-cross c1">+</span>
       <span class="coord-cross c2">+</span>
@@ -407,7 +440,7 @@ onBeforeUnmount(() => {
         <span class="tape tape-board"></span>
         <div class="entry-tape-label">
           <span class="label-dot"></span>
-          搭把手 · 社区互助平台
+          {{ t('auth.entryLabel') }}
         </div>
 
         <div class="cta-row">
@@ -415,30 +448,34 @@ onBeforeUnmount(() => {
             class="entry-login-button"
             type="primary"
             size="large"
+            :aria-label="t('auth.cta')"
+            aria-haspopup="dialog"
+            aria-controls="login-modal-dialog"
+            :aria-expanded="modalOpen"
             @click="openModal"
           >
-            <el-icon class="cta-icon"><User /></el-icon>
-            <span class="cta-text">登录</span>
-            <span class="cta-arrow">→</span>
+            <el-icon class="cta-icon" aria-hidden="true"><User /></el-icon>
+            <span class="cta-text" aria-hidden="true">{{ t('auth.cta') }}</span>
+            <span class="cta-arrow" aria-hidden="true">→</span>
           </el-button>
-          <span class="cta-note">点击登录 · 进入邻里圈</span>
+          <span class="cta-note">{{ t('auth.ctaNote') }}</span>
         </div>
 
         <!-- 拼贴流程条：发布任务 → 定位地点 → 匹配最近邻居 -->
         <div class="flow-strip">
           <div class="flow-step">
-            <span class="flow-chip chip-1">发</span>
-            <div><b>发布任务</b><small>快递 / 维修 / 遛狗</small></div>
+            <span class="flow-chip chip-1" aria-hidden="true">{{ flowSteps[0]?.chip }}</span>
+            <div><b>{{ flowSteps[0]?.title }}</b><small>{{ flowSteps[0]?.desc }}</small></div>
           </div>
-          <span class="flow-arrow">→</span>
+          <span class="flow-arrow" aria-hidden="true">→</span>
           <div class="flow-step">
-            <span class="flow-chip chip-2">位</span>
-            <div><b>定位地点</b><small>按社区位置匹配</small></div>
+            <span class="flow-chip chip-2" aria-hidden="true">{{ flowSteps[1]?.chip }}</span>
+            <div><b>{{ flowSteps[1]?.title }}</b><small>{{ flowSteps[1]?.desc }}</small></div>
           </div>
-          <span class="flow-arrow">→</span>
+          <span class="flow-arrow" aria-hidden="true">→</span>
           <div class="flow-step">
-            <span class="flow-chip chip-3">邻</span>
-            <div><b>匹配邻居</b><small>最近 {{ live.nearest }} 响应</small></div>
+            <span class="flow-chip chip-3" aria-hidden="true">{{ flowSteps[2]?.chip }}</span>
+            <div><b>{{ flowSteps[2]?.title }}</b><small>{{ t('auth.flow.2.desc', { dist: live.nearest }) }}</small></div>
           </div>
         </div>
 
@@ -446,24 +483,24 @@ onBeforeUnmount(() => {
         <div class="data-row">
           <div class="data-card dc1">
             <span class="data-num">{{ live.recruiting }}</span>
-            <span class="data-label">正在招募的任务</span>
+            <span class="data-label">{{ t('auth.dataRecruiting') }}</span>
           </div>
           <div class="data-card dc2">
-            <span class="data-num">{{ live.responseMinutes }}<span class="data-unit">分钟</span></span>
-            <span class="data-label">平均响应</span>
+            <span class="data-num">{{ live.responseMinutes }}<span class="data-unit">{{ t('auth.unitMinute') }}</span></span>
+            <span class="data-label">{{ t('auth.dataAvgResponse') }}</span>
           </div>
           <div class="data-card dc3">
             <span class="data-num">{{ live.userCount }}</span>
-            <span class="data-label">平台注册邻居</span>
+            <span class="data-label">{{ t('auth.dataUserCount') }}</span>
           </div>
         </div>
       </div>
 
-      <!-- 窄屏专用品牌标题（桌面端由左侧撕纸标题承担） -->
+      <!-- 窄屏专用品牌标题（桌面端由左侧撕纸标题承担；语义主标题已由页面顶部 h1 承担） -->
       <div class="entry-mobile-title">
-        <span class="entry-mobile-logo">搭</span>
-        <h1>有急难，<em>身边帮</em></h1>
-        <p>发布任务 · 就近匹配身边的热心邻居</p>
+        <span class="entry-mobile-logo" aria-hidden="true">{{ logoMark }}</span>
+        <p class="entry-mobile-slogan">{{ t('auth.mobileSlogan1') }}<em>{{ t('auth.mobileSlogan2') }}</em></p>
+        <p>{{ t('auth.mobileDesc') }}</p>
       </div>
     </div>
 
@@ -473,80 +510,101 @@ onBeforeUnmount(() => {
         <div
           v-if="modalOpen"
           class="login-modal-overlay"
+          role="presentation"
           @click="closeModal"
         >
           <Transition name="login-modal-pop">
             <div
               v-if="modalOpen"
+              id="login-modal-dialog"
               ref="modalCardRef"
               class="login-modal-card"
               role="dialog"
               aria-modal="true"
               aria-labelledby="login-modal-title"
+              aria-describedby="login-modal-desc"
               tabindex="-1"
               @click.stop
             >
               <header class="modal-header">
                 <div class="modal-heading">
-                  <span class="modal-brand-mark"><el-icon><Lock /></el-icon></span>
+                  <span class="modal-brand-mark" aria-hidden="true"><el-icon><Lock /></el-icon></span>
                   <div class="modal-heading-text">
-                    <h2 id="login-modal-title">欢迎回来</h2>
-                    <p>登录搭把手，开启温暖互助之旅</p>
+                    <h2 id="login-modal-title">{{ t('auth.modalTitle') }}</h2>
+                    <p id="login-modal-desc">{{ t('auth.modalDesc') }}</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   class="modal-close"
-                  aria-label="关闭登录弹窗"
+                  :aria-label="t('auth.modalClose')"
                   @click="closeModal"
                 >
-                  <el-icon :size="18"><Close /></el-icon>
+                  <el-icon :size="18" aria-hidden="true"><Close /></el-icon>
                 </button>
               </header>
 
               <div class="modal-body">
-                <el-form class="login-form" @submit.prevent="handleLogin">
+                <el-form class="login-form" :aria-label="t('auth.formLabel')" @submit.prevent="handleLogin">
                   <el-form-item>
-                    <label class="field-label" for="login-modal-username">账号</label>
+                    <label class="field-label" for="login-modal-username">{{ t('auth.account') }}</label>
                     <el-input
                       id="login-modal-username"
                       v-model="form.username"
+                      name="username"
                       size="large"
-                      placeholder="请输入演示账号"
+                      :placeholder="t('auth.accountPlaceholder')"
                       :prefix-icon="User"
                       autocomplete="username"
+                      required
+                      aria-required="true"
+                      :aria-invalid="formError ? 'true' : 'false'"
+                      :aria-describedby="formError ? 'login-modal-error' : undefined"
                       @input="clearError"
                     />
                   </el-form-item>
                   <el-form-item>
-                    <label class="field-label" for="login-modal-password">密码</label>
+                    <label class="field-label" for="login-modal-password">{{ t('auth.password') }}</label>
                     <el-input
                       id="login-modal-password"
                       v-model="form.password"
+                      name="password"
                       size="large"
-                      placeholder="请输入登录密码"
+                      :placeholder="t('auth.passwordPlaceholder')"
                       :type="passwordType"
                       :prefix-icon="Lock"
                       autocomplete="current-password"
+                      required
+                      aria-required="true"
+                      :aria-invalid="formError ? 'true' : 'false'"
+                      :aria-describedby="formError ? 'login-modal-error' : undefined"
                       @input="clearError"
-                      @keyup.enter="handleLogin"
                     >
                       <template #suffix>
                         <button
                           class="password-toggle"
                           type="button"
-                          :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                          :aria-label="t('auth.showPassword')"
+                          :aria-pressed="showPassword"
+                          aria-controls="login-modal-password"
                           @click="showPassword = !showPassword"
                         >
-                          <el-icon><View v-if="!showPassword" /><Hide v-else /></el-icon>
+                          <el-icon aria-hidden="true"><View v-if="!showPassword" /><Hide v-else /></el-icon>
                         </button>
                       </template>
                     </el-input>
                   </el-form-item>
 
-                  <!-- 内联错误提示区域 -->
-                  <div v-if="formError" class="form-error" role="alert">
-                    <el-icon><WarningFilled /></el-icon>
+                  <!-- 内联错误提示区域：role=alert 立即播报，tabindex 便于键盘聚焦复查 -->
+                  <div
+                    v-if="formError"
+                    id="login-modal-error"
+                    ref="errorBoxRef"
+                    class="form-error"
+                    role="alert"
+                    tabindex="-1"
+                  >
+                    <el-icon aria-hidden="true"><WarningFilled /></el-icon>
                     <span>{{ formError }}</span>
                   </div>
 
@@ -554,31 +612,39 @@ onBeforeUnmount(() => {
                     class="login-button"
                     type="primary"
                     size="large"
+                    native-type="submit"
                     :loading="loading"
-                    @click="handleLogin"
+                    :disabled="loading"
+                    :aria-busy="loading"
                   >
-                    {{ loading ? '登录中…' : '登录平台' }}
-                    <el-icon v-if="!loading" class="button-arrow"><ArrowRight /></el-icon>
+                    {{ loading ? t('auth.submitting') : t('auth.submit') }}
+                    <span v-if="loading" class="sr-only">{{ t('auth.submittingA11y') }}</span>
+                    <el-icon v-if="!loading" class="button-arrow" aria-hidden="true"><ArrowRight /></el-icon>
                   </el-button>
                 </el-form>
 
                 <div class="demo-box">
-                  <div class="demo-box-head"><span><i></i> 演示账号</span><button type="button" @click="fillDemo">一键填入</button></div>
-                  <div class="demo-credentials">
-                    <div><small>账号</small><strong>demo</strong></div>
-                    <div><small>密码</small><strong>123456</strong></div>
+                  <div class="demo-box-head">
+                    <span><i aria-hidden="true"></i> {{ t('auth.demoTitle') }}</span>
+                    <button type="button" :aria-label="t('auth.fillOneClickA11y')" @click="fillDemo">
+                      {{ t('auth.fillOneClick') }}
+                    </button>
                   </div>
                   <div class="demo-credentials">
-                    <div><small>管理端账号</small><strong>admin</strong></div>
-                    <div><small>密码</small><strong>admin123</strong></div>
+                    <div><small>{{ t('auth.demoAccount') }}</small><strong>demo</strong></div>
+                    <div><small>{{ t('auth.demoPassword') }}</small><strong>123456</strong></div>
                   </div>
-                  <p>此账号用于功能演示，账号、任务与评价数据均来自本地 MySQL 数据库。</p>
+                  <div class="demo-credentials">
+                    <div><small>{{ t('auth.demoAdminAccount') }}</small><strong>admin</strong></div>
+                    <div><small>{{ t('auth.demoPassword') }}</small><strong>admin123</strong></div>
+                  </div>
+                  <p>{{ t('auth.demoNote') }}</p>
                 </div>
 
                 <div class="form-bottom">
-                  <span>登录即表示你已了解本平台的演示性质</span>
-                  <span class="bottom-dot">●</span>
-                  <span>无需实名认证</span>
+                  <span>{{ t('auth.footerDemo') }}</span>
+                  <span class="bottom-dot" aria-hidden="true">●</span>
+                  <span>{{ t('auth.footerNoKyc') }}</span>
                 </div>
               </div>
             </div>
@@ -590,6 +656,25 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped lang="scss">
+.login-lang-switcher {
+  position: fixed;
+  top: 18px;
+  right: 22px;
+  z-index: 20;
+  padding: 4px 6px 4px 10px;
+  background: rgba(255, 253, 247, 0.9);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-xs);
+}
+
+@media (max-width: 1366px) {
+  .login-lang-switcher {
+    top: 12px;
+    right: 12px;
+  }
+}
+
 /* 分区字体：海报宋 / 便签手写 / 数据等宽 / 印章打字机 / 正文无衬线（本地字体优先，网络字体渐进增强） */
 @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700;900&family=Barlow+Condensed:wght@600;700&family=Roboto+Mono:wght@500;700&display=swap');
 
@@ -868,8 +953,9 @@ onBeforeUnmount(() => {
   transition: transform .18s cubic-bezier(.22, 1, .36, 1), box-shadow .18s cubic-bezier(.22, 1, .36, 1), background .18s;
 }
 .entry-login-button.el-button:hover,
-.entry-login-button.el-button:focus-visible {
-  background: #e07a3f; color: #fff8ec;
+.entry-login-button.el-button:focus-visible,
+.entry-login-button.el-button:focus {
+  background: #b8432a; color: #fff8ec;
   transform: rotate(0deg) translateY(-2px);
   box-shadow: 7px 7px 0 #2a1b12;
 }
@@ -911,8 +997,10 @@ onBeforeUnmount(() => {
 /* 窄屏品牌标题 */
 .entry-mobile-title { display: none; text-align: center; margin-bottom: 22px; }
 .entry-mobile-logo { width: 52px; height: 52px; display: inline-grid; place-items: center; border-radius: 15px; background: #d45832; color: #fff8ec; font-size: 26px; font-weight: 900; border: 2.5px solid #2a1b12; box-shadow: 4px 4px 0 #2a1b12; }
-.entry-mobile-title h1 { margin: 14px 0 8px; font-size: 34px; font-weight: 900; color: #2a1b12; letter-spacing: 2px; }
-.entry-mobile-title h1 em { font-style: normal; color: #d45832; }
+.entry-mobile-title h1,
+.entry-mobile-title .entry-mobile-slogan { display: block; margin: 14px 0 8px; font-size: 34px; font-weight: 900; color: #2a1b12; letter-spacing: 2px; }
+.entry-mobile-title h1 em,
+.entry-mobile-title .entry-mobile-slogan em { font-style: normal; color: #b8432a; }
 .entry-mobile-title p { margin: 0; font-size: 12.5px; color: #6b5138; font-weight: 700; }
 
 /* ================= 居中悬浮登录弹窗（暖纸风） ================= */
@@ -930,48 +1018,104 @@ onBeforeUnmount(() => {
   border: 2px solid #2a1b12;
   border-radius: 22px;
   box-shadow: 0 26px 64px rgba(42, 27, 18, .45), 6px 6px 0 rgba(42, 27, 18, .22);
-  overflow: hidden; outline: none;
+  overflow: hidden;
+  /* 弹窗容器只承接程序化焦点，视觉焦点由内部控件承担；仍保留可见焦点作为兜底 */
 }
+.login-modal-card:focus-visible { outline: 3px solid #2a1b12; outline-offset: 3px; }
 .modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 22px 22px 16px; border-bottom: 1.5px dashed #e0c9a4; }
 .modal-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.modal-brand-mark { flex: 0 0 40px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; color: #fff8ec; font-size: 20px; background: linear-gradient(145deg, #e07a3f, #d45832); border: 2px solid #2a1b12; box-shadow: 3px 3px 0 #2a1b12; }
+.modal-brand-mark { flex: 0 0 40px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; color: #fff8ec; font-size: 20px; background: linear-gradient(145deg, #c0492a, #a8441f); border: 2px solid #2a1b12; box-shadow: 3px 3px 0 #2a1b12; }
 .modal-heading-text h2 { margin: 0; font-family: var(--font-slogan); color: #2a1b12; font-size: 20px; font-weight: 900; letter-spacing: 1px; line-height: 1.3; }
-.modal-heading-text p { margin: 3px 0 0; color: #8a6a45; font-size: 12px; font-weight: 600; }
-.modal-close { flex: 0 0 32px; width: 32px; height: 32px; display: grid; place-items: center; border: 1.5px solid #e0c9a4; border-radius: 9px; color: #8a6a45; background: #fdf6e7; cursor: pointer; transition: color .15s, background .15s, transform .15s; }
-.modal-close:hover { color: #fff8ec; background: #d45832; border-color: #2a1b12; transform: rotate(90deg); }
-.modal-close:focus-visible { outline: 2px solid #e8a838; outline-offset: 2px; }
+.modal-heading-text p { margin: 3px 0 0; color: #75583a; font-size: 12px; font-weight: 600; }
+.modal-close {
+  flex: 0 0 var(--tap-min);
+  width: var(--tap-min);
+  height: var(--tap-min);
+  display: grid; place-items: center;
+  border: 1.5px solid #d8c39e; border-radius: 10px;
+  color: #6b4f3a; background: #fdf6e7;
+  cursor: pointer;
+  transition: color .15s, background .15s, transform .15s;
+}
+.modal-close:hover { color: #fff8ec; background: #b8432a; border-color: #2a1b12; }
+.modal-close:focus-visible { outline: 3px solid #2a1b12; outline-offset: 1px; }
 .modal-body { flex: 1; overflow-y: auto; padding: 20px 24px 24px; }
 
 .login-form { margin-top: 4px; }
 .login-form :deep(.el-form-item) { display: block; margin-bottom: 20px; }
 .field-label { display: block; margin-bottom: 10px; color: #3b2416; font-size: 12px; font-weight: 800; }
-.login-form :deep(.el-input__wrapper) { min-height: 48px; padding: 0 15px; border-radius: 11px; background: #fdf6e7; box-shadow: 0 0 0 1.5px #e0c9a4 inset; }
-.login-form :deep(.el-input__wrapper.is-focus) { box-shadow: 0 0 0 1.5px #d45832 inset, 0 0 0 3px rgba(212, 88, 50, .14); }
-.login-form :deep(.el-input__prefix) { color: #b08a5e; font-size: 16px; }
+.login-form :deep(.el-input__wrapper) { min-height: 48px; padding: 0 15px; border-radius: 11px; background: #fdf6e7; box-shadow: 0 0 0 1.5px #d8c39e inset; }
+.login-form :deep(.el-input__wrapper.is-focus) { box-shadow: 0 0 0 1.5px #c0492a inset, 0 0 0 3px rgba(192, 73, 42, .18); }
+.login-form :deep(.el-input__prefix) { color: #75583a; font-size: 16px; }
 .login-form :deep(.el-input__inner) { color: #2a1b12; font-size: 13px; }
-.login-form :deep(.el-input__inner::placeholder) { color: #b79c78; }
-.password-toggle { display: grid; place-items: center; padding: 4px; border: 0; color: #b08a5e; background: transparent; cursor: pointer; }
-.password-toggle:hover { color: #d45832; }
-.form-error { display: flex; align-items: center; gap: 7px; margin: -6px 0 14px; padding: 9px 12px; border: 1.5px solid #e3b3a4; border-radius: 10px; color: #b84a39; background: #fbe9e2; font-size: 12px; line-height: 1.5; font-weight: 700; }
-.form-error .el-icon { flex-shrink: 0; font-size: 15px; }
-.login-button.el-button { width: 100%; height: 48px; margin-top: 6px; border: 2px solid #2a1b12; border-radius: 12px; background: #d45832; color: #fff8ec; font-family: var(--font-ui); font-size: 14px; font-weight: 900; letter-spacing: 1px; box-shadow: 3px 3px 0 #2a1b12; transition: transform .15s, box-shadow .15s, background .15s; }
-.login-button.el-button:hover { background: #e07a3f; color: #fff8ec; transform: translateY(-1px); box-shadow: 4px 4px 0 #2a1b12; }
+.login-form :deep(.el-input__inner::placeholder) { color: #75583a; opacity: 1; }
+.password-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  margin-right: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: #75583a;
+  background: transparent;
+  cursor: pointer;
+}
+.password-toggle:hover { color: #b8432a; }
+.password-toggle:focus-visible { outline: 3px solid #2a1b12; outline-offset: 1px; }
+.form-error {
+  display: flex; align-items: flex-start; gap: 7px;
+  margin: -6px 0 14px; padding: 10px 12px;
+  border: 1.5px solid #d9a294; border-radius: 10px;
+  color: #a83c2c; background: #fbe9e2;
+  font-size: 12px; line-height: 1.6; font-weight: 700;
+}
+.form-error:focus-visible { outline: 3px solid #2a1b12; outline-offset: 2px; }
+.form-error .el-icon { flex-shrink: 0; margin-top: 2px; font-size: 15px; }
+.login-button.el-button {
+  width: 100%; min-height: 48px; height: 48px; margin-top: 6px;
+  border: 2px solid #2a1b12; border-radius: 12px;
+  background: var(--color-primary); color: #fff8ec;
+  font-family: var(--font-ui); font-size: 14px; font-weight: 900; letter-spacing: 1px;
+  box-shadow: 3px 3px 0 #2a1b12;
+  transition: transform .15s, box-shadow .15s, background .15s;
+}
+.login-button.el-button:hover { background: #a8441f; color: #fff8ec; transform: translateY(-1px); box-shadow: 4px 4px 0 #2a1b12; }
 .login-button.el-button:active { transform: translateY(2px); box-shadow: 1px 1px 0 #2a1b12; }
+.login-button.el-button:focus-visible { outline: 3px solid #2a1b12; outline-offset: 3px; }
+.login-button.el-button.is-disabled,
+.login-button.el-button.is-disabled:hover {
+  background: #8a6a45;
+  color: #fff8ec;
+  cursor: progress;
+}
 .button-arrow { margin-left: 10px; transition: transform .2s ease; }
 .login-button:hover .button-arrow { transform: translateX(4px); }
 .demo-box { margin-top: 22px; padding: 16px 17px 13px; border: 1.5px solid #e8d3ac; border-radius: 13px; background: #fbf1de; }
 .demo-box-head { display: flex; justify-content: space-between; align-items: center; }
-.demo-box-head > span { display: flex; align-items: center; gap: 7px; color: #6b4423; font-size: 11px; font-weight: 900; }
-.demo-box-head i { width: 6px; height: 6px; border-radius: 50%; background: #6f7d4e; }
-.demo-box-head button { padding: 0; border: 0; color: #d45832; background: transparent; font-size: 11px; font-weight: 800; cursor: pointer; }
-.demo-box-head button:hover { text-decoration: underline; }
+.demo-box-head > span { display: flex; align-items: center; gap: 7px; color: #5b3d1c; font-size: 11px; font-weight: 900; }
+.demo-box-head i { width: 6px; height: 6px; border-radius: 50%; background: #5f6c40; }
+.demo-box-head button {
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  color: #b8432a;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.demo-box-head button:hover { color: #96351c; }
 .demo-credentials { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
-.demo-credentials div { display: flex; align-items: center; justify-content: space-between; padding: 9px 11px; border: 1px solid #ecd9b6; border-radius: 8px; background: #fff8ec; }
-.demo-credentials small { color: #a9825a; font-size: 10px; font-weight: 700; }
+.demo-credentials div { display: flex; align-items: center; justify-content: space-between; padding: 9px 11px; border: 1px solid #e0cba8; border-radius: 8px; background: #fff8ec; }
+.demo-credentials small { color: #75583a; font-size: 10px; font-weight: 700; }
 .demo-credentials strong { font-family: var(--font-data); color: #3b2416; font-size: 13px; font-weight: 700; letter-spacing: .5px; }
-.demo-box > p { margin: 11px 0 0; color: #a9825a; font-size: 10px; }
-.form-bottom { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 22px; color: #a9825a; font-size: 10px; font-weight: 600; }
-.bottom-dot { color: #d8bd93; font-size: 7px; }
+.demo-box > p { margin: 11px 0 0; color: #75583a; font-size: 10px; }
+.form-bottom { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 22px; color: #75583a; font-size: 10px; font-weight: 600; }
+.bottom-dot { color: #8a6a45; font-size: 7px; }
 
 /* 弹窗进出场：遮罩淡入 + 卡片由右向左弹出 */
 .login-modal-fade-enter-active, .login-modal-fade-leave-active { transition: opacity .3s cubic-bezier(.22, 1, .36, 1); }

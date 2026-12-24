@@ -17,10 +17,12 @@ export interface PublishPayload {
   urgency: '普通' | '紧急'
   description: string
   tags: string[]
+  /** 沟通语言标签（用户自由填写，选填） */
+  langTags: string[]
 }
 
 function cloneTask(task: HelpTask): HelpTask {
-  return { ...task, tags: [...task.tags] }
+  return { ...task, tags: [...task.tags], langTags: [...(task.langTags ?? [])] }
 }
 
 export const useTaskStore = defineStore('task', () => {

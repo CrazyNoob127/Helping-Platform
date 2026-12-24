@@ -71,4 +71,13 @@ public class SysUser {
 
     @TableField(exist = false)
     private List<String> skills;
+
+    /** 数据库中的逗号分隔常用沟通语言标签（个人语言偏好，用户自由填写），不直接返回给前端 */
+    @JsonIgnore
+    @TableField("lang_tags")
+    private String langTagsText;
+
+    /** 前端使用的沟通语言标签数组（用户原文；未填写时为空数组） */
+    @TableField(exist = false)
+    private List<String> langTags;
 }

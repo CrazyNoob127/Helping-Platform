@@ -1,26 +1,41 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { useI18n } from 'vue-i18n'
 import {
   ArrowRight, Plus, Connection, Location, Star, Bell, Document
 } from '@element-plus/icons-vue'
 import TaskCard from '../../components/common/TaskCard.vue'
+import LangTags from '../../components/common/LangTags.vue'
 import MatchCore from '../../components/home/MatchCore.vue'
 import { fetchOverview, type OverviewActivity, type OverviewAnnouncement } from '../../api/overview'
 import type { DashboardData } from '../../api/admin'
 import { useTaskStore } from '../../stores/task'
 import { useUserStore } from '../../stores/user'
 import type { HelpTask } from '../../mock/tasks'
+import { currentLocale } from '../../i18n'
+import { enumLabel } from '../../i18n/enums'
+import { localizeLocation, localizePerson } from '../../i18n/data'
+import { formatNumber } from '../../utils/locale-format'
 
 const router = useRouter()
 const taskStore = useTaskStore()
 const userStore = useUserStore()
+const { t, d } = useI18n()
 
-const today = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })
+/** 热门任务的语言摘要：用于无障碍名称，最多预览 2 个标签，未填写显示「未指定」 */
+function hotLangText(tags?: string[]): string {
+  const list = (tags ?? []).filter(Boolean)
+  return list.length ? list.slice(0, 2).join(' / ') : t('langTag.notSpecified')
+}
+
+/** 今天的日期随语言切换：中文「12月24日星期三」，英文「Wednesday, December 24」 */
+const today = computed(() => d(new Date(), 'long'))
 
 const nearbyTasks = computed(() => taskStore.tasks.slice(0, 3))
-const hotTasks = computed(() => [...taskStore.tasks].sort((a, b) => b.reward - a.reward).slice(0, 5))
+// 首页热门任务展示 6 条：卡片按自身内容高度排布即可铺满左栏，不再靠拉高卡片去填满
+const hotTasks = computed(() => [...taskStore.tasks].sort((a, b) => b.reward - a.reward).slice(0, 6))
 
 // 英雄区三个指标、最近距离、动态与公告都取自后端 /api/overview 的实时数据
 const overview = ref<DashboardData['summary'] | null>(null)
@@ -29,16 +44,16 @@ const activities = ref<OverviewActivity[]>([])
 const announcementList = ref<OverviewAnnouncement[]>([])
 
 const heroMetrics = computed(() => [
-  { value: overview.value ? String(overview.value.doingCount) : '—', label: '进行中任务' },
-  { value: overview.value ? String(overview.value.userCount) : '—', label: '互助伙伴' },
-  { value: overview.value ? `${overview.value.completionRate}%` : '—', label: '任务完成率' }
+  { value: overview.value ? String(overview.value.doingCount) : '—', label: t('home.metricDoing') },
+  { value: overview.value ? String(overview.value.userCount) : '—', label: t('home.metricUsers') },
+  { value: overview.value ? `${overview.value.completionRate}%` : '—', label: t('home.metricRate') }
 ])
 
 // 距离统一按「米」展示，超过 1km 才切成公里
 const nearestLabel = computed(() => {
   const km = nearestDistanceKm.value
   if (km === null || Number.isNaN(km)) return '—'
-  return km < 1 ? `${Math.round(km * 1000)}m` : `${km}km`
+  return km < 1 ? `${Math.round(km * 1000)}m` : `${formatNumber(km, 1)}km`
 })
 
 function goTasks() {
@@ -58,75 +73,85 @@ function handleSelect(task: HelpTask) {
 }
 
 function showAnnouncement(item?: { title: string }) {
-  ElMessage.info(item ? `「${item.title}」详情为课程演示占位` : '公告中心为课程演示占位')
+  ElMessage.info(item ? t('home.noticeDetail', { title: item.title }) : t('home.noticePlaceholder'))
 }
 
-onMounted(() => {
+async function loadHomeData() {
   taskStore.loadTasks().catch(() => {
     // 首页允许在后端未启动时静默降级
   })
-  fetchOverview()
-    .then((data) => {
-      overview.value = data.summary ?? null
-      nearestDistanceKm.value = data.nearestDistanceKm ?? null
-      activities.value = data.activities ?? []
-      announcementList.value = data.announcements ?? []
-    })
-    .catch(() => {
-      // 后端未启动时指标保持占位符
-    })
+  try {
+    const data = await fetchOverview()
+    overview.value = data.summary ?? null
+    nearestDistanceKm.value = data.nearestDistanceKm ?? null
+    activities.value = data.activities ?? []
+    announcementList.value = data.announcements ?? []
+  } catch {
+    // 后端未启动时指标保持占位符
+  }
+}
+
+onMounted(loadHomeData)
+// 语言切换后重新拉取一次：后端返回的公告 / 动态文案按 Accept-Language 本地化，需按新语言重取
+watch(currentLocale, () => {
+  loadHomeData()
 })
+
+// 英文环境下当前面板宽度更紧，动态里的分类与公告标签需走枚举映射
+const categoryLabel = (value: string) => enumLabel(value, 'category')
+const noticeTagLabel = (value: string) => enumLabel(value, 'noticeType')
+const isEnglish = computed(() => currentLocale.value === 'en-US')
 </script>
 
 <template>
   <div class="home-page">
-    <!-- 合并英雄区：左欢迎文案 + 右一键智能匹配舞台 -->
-    <section class="home-hero">
+    <!-- 合并英雄区:左欢迎文案 + 右一键智能匹配舞台 -->
+    <section class="home-hero" aria-labelledby="home-title">
       <div class="welcome-content">
-        <div class="welcome-label"><span></span> GOOD DAY, GOOD NEIGHBORHOOD</div>
-        <h1>你好，{{ userStore.displayName }}！</h1>
-        <p>今天是 {{ today }}，每一份小小的帮助，都能让社区变得更温暖。</p>
+        <div class="welcome-label" aria-hidden="true"><span></span> GOOD DAY, GOOD NEIGHBORHOOD</div>
+        <h1 id="home-title">{{ t('home.greeting', { name: localizePerson(userStore.displayName) }) }}</h1>
+        <p>{{ t('home.todayIntro', { date: today }) }}</p>
         <div class="welcome-actions">
           <el-button type="primary" size="large" class="btn-sticker" @click="goPublish">
-            <el-icon><Plus /></el-icon> 发布悬赏
+            <el-icon aria-hidden="true"><Plus /></el-icon> {{ t('action.publish') }}
           </el-button>
           <el-button size="large" class="btn-sticker btn-sticker--paper" @click="goTasks()">
-            浏览互助任务 <el-icon><ArrowRight /></el-icon>
+            {{ t('home.browseTasks') }} <el-icon aria-hidden="true"><ArrowRight /></el-icon>
           </el-button>
         </div>
         <div class="hero-sellpoints">
-          <span class="sell">📦 发布任务 · 邻居来帮</span>
-          <span class="sell olive">📍 就近匹配 · 最近 {{ nearestLabel }}</span>
+          <span class="sell"><span aria-hidden="true">📦</span> {{ t('home.sellPost') }}</span>
+          <span class="sell olive"><span aria-hidden="true">📍</span> {{ t('home.sellNearby', { dist: nearestLabel }) }}</span>
         </div>
         <div class="welcome-metrics">
           <template v-for="(metric, index) in heroMetrics" :key="metric.label">
             <div><strong>{{ metric.value }}</strong><span>{{ metric.label }}</span></div>
-            <i v-if="index < heroMetrics.length - 1"></i>
+            <i v-if="index < heroMetrics.length - 1" aria-hidden="true"></i>
           </template>
         </div>
       </div>
 
       <div class="hero-match">
         <MatchCore inline />
-        <div class="hero-illustration">
+        <div class="hero-illustration" aria-hidden="true">
           <div class="illustration-icon"><el-icon><Connection /></el-icon></div>
-          <strong>让帮助发生</strong>
-          <span>HELP EACH OTHER</span>
+          <strong>{{ t('home.heroIllustration') }}</strong>
+          <span>{{ t('home.heroEn') }}</span>
         </div>
-        <div class="floating-note note-one"><el-icon><Star /></el-icon> 善意 +1</div>
-        <div class="floating-note note-two"><el-icon><Location /></el-icon> 邻里互助</div>
+        <div class="floating-note note-one" aria-hidden="true"><el-icon><Star /></el-icon> {{ t('home.noteKindness') }}</div>
+        <div class="floating-note note-two" aria-hidden="true"><el-icon><Location /></el-icon> {{ t('home.noteNeighbor') }}</div>
       </div>
     </section>
 
-    <!-- 附近悬赏推荐（上移至原数据区位置） -->
-    <section class="section-block">
+    <!-- 附近悬赏推荐 -->
+    <section class="section-block" aria-labelledby="nearby-title">
       <div class="section-head">
         <div>
-          <h2>附近悬赏推荐</h2>
-          <p class="location-tip"><el-icon><Location /></el-icon> 虚拟位置：阳光社区 · 演示区域</p>
+          <h2 id="nearby-title">{{ t('home.nearbyTitle') }}</h2>
+          <p class="location-tip"><el-icon aria-hidden="true"><Location /></el-icon> {{ t('home.nearbyLocation') }}</p>
         </div>
-        <el-button text type="primary" @click="goTasks()">
-          查看更多 <el-icon><ArrowRight /></el-icon>
+        <el-button text type="primary" :aria-label="t('home.viewMoreAria')" @click="goTasks()">
+          {{ t('home.viewMore') }} <el-icon aria-hidden="true"><ArrowRight /></el-icon>
         </el-button>
       </div>
       <div v-if="nearbyTasks.length" class="task-grid">
@@ -134,81 +159,97 @@ onMounted(() => {
           v-for="task in nearbyTasks"
           :key="task.id"
           :task="task"
-          action-text="查看任务详情"
+          :action-text="t('home.taskCardAction')"
           @select="handleSelect"
           @action="handleSelect"
         />
       </div>
       <div v-else class="inline-empty">
-        <el-icon><Location /></el-icon>
-        <p>附近暂时没有悬赏任务，去悬赏大厅看看，或发布第一条求助吧</p>
-        <el-button class="btn-sticker btn-sticker--sm" @click="goTasks()">去悬赏大厅</el-button>
+        <el-icon aria-hidden="true"><Location /></el-icon>
+        <p>{{ t('home.nearbyEmpty') }}</p>
+        <el-button class="btn-sticker btn-sticker--sm" @click="goTasks()">{{ t('home.goHall') }}</el-button>
       </div>
     </section>
 
     <!-- 底部两栏：左热门任务 / 右动态 + 公告 -->
-    <section class="home-columns">
-      <div class="panel hot-panel">
+    <div class="home-columns">
+      <section class="panel hot-panel" aria-labelledby="hot-title">
         <div class="section-head compact">
           <div>
-            <h2>热门任务</h2>
-            <p>按悬赏金额排序，竞争热度较高</p>
+            <h2 id="hot-title">{{ t('home.hotTitle') }}</h2>
+            <p>{{ t('home.hotDesc') }}</p>
           </div>
-          <el-button text type="primary" @click="goTasks()">
-            查看全部 <el-icon><ArrowRight /></el-icon>
+          <el-button text type="primary" :aria-label="t('home.viewAllAria')" @click="goTasks()">
+            {{ t('home.viewAll') }} <el-icon aria-hidden="true"><ArrowRight /></el-icon>
           </el-button>
         </div>
         <div v-if="hotTasks.length" class="hot-list">
-          <button v-for="(task, index) in hotTasks" :key="task.id" class="hot-item" @click="goTaskDetail(task.id)">
-            <span class="hot-rank" :class="{ top: index < 3 }">{{ index + 1 }}</span>
-            <el-avatar :size="36" class="hot-avatar avatar-soft">{{ (task.publisher || '邻').slice(0, 1) }}</el-avatar>
-            <div class="hot-copy">
+          <button
+            v-for="(task, index) in hotTasks"
+            :key="task.id"
+            type="button"
+            class="hot-item"
+            :aria-label="t('home.hotItemAria', {
+              title: task.title,
+              category: categoryLabel(task.category),
+              location: localizeLocation(task.location),
+              langs: hotLangText(task.langTags),
+              reward: task.reward
+            })"
+            @click="goTaskDetail(task.id)"
+          >
+            <span class="hot-rank" :class="{ top: index < 3 }" aria-hidden="true">{{ index + 1 }}</span>
+            <el-avatar :size="42" class="hot-avatar avatar-soft" aria-hidden="true">{{ (task.publisher || t('home.avatarFallback')).slice(0, 1) }}</el-avatar>
+            <span class="hot-copy" aria-hidden="true">
               <strong>{{ task.title }}</strong>
-              <span>{{ task.category }} · {{ task.location }} · {{ task.publisher }}</span>
-            </div>
-            <span class="hot-reward">¥{{ task.reward }}</span>
+              <span class="hot-desc">{{ task.description }}</span>
+              <span class="hot-meta">{{ categoryLabel(task.category) }} · {{ localizeLocation(task.location) }} · {{ localizePerson(task.publisher) }}</span>
+              <span class="hot-langs"><LangTags :tags="task.langTags" :max="2" show-empty size="xs" /></span>
+            </span>
+            <span class="hot-reward" aria-hidden="true">{{ isEnglish ? `CNY ${formatNumber(task.reward)}` : `¥${formatNumber(task.reward)}` }}</span>
           </button>
         </div>
         <div v-else class="inline-empty">
-          <el-icon><Star /></el-icon>
-          <p>暂无热门任务，发布悬赏后将按金额在此展示</p>
-          <el-button text type="primary" @click="goPublish">去发布悬赏</el-button>
+          <el-icon aria-hidden="true"><Star /></el-icon>
+          <p>{{ t('home.hotEmpty') }}</p>
+          <el-button text type="primary" @click="goPublish">{{ t('home.goPublish') }}</el-button>
         </div>
-      </div>
+      </section>
 
-      <aside class="col-right">
-        <div class="panel activity-panel">
+      <aside class="col-right" :aria-label="t('home.rightColumnAria')">
+        <section class="panel activity-panel" aria-labelledby="activity-title">
           <div class="section-head compact">
             <div>
-              <h2>最新互助动态</h2>
-              <p>看看邻里之间正在发生的温暖故事</p>
+              <h2 id="activity-title">{{ t('home.activityTitle') }}</h2>
+              <p>{{ t('home.activityDesc') }}</p>
             </div>
-            <el-icon class="heading-icon"><Connection /></el-icon>
+            <el-icon class="heading-icon" aria-hidden="true"><Connection /></el-icon>
           </div>
-          <div class="timeline">
-            <div v-for="item in activities" :key="item.name + item.time" class="timeline-item">
-              <span class="tl-dot"></span>
-              <el-avatar :size="34" class="avatar-soft">{{ item.avatar }}</el-avatar>
+          <div class="timeline" role="list">
+            <div v-for="item in activities" :key="item.name + item.time" class="timeline-item" role="listitem">
+              <span class="tl-dot" aria-hidden="true"></span>
+              <el-avatar :size="34" class="avatar-soft" aria-hidden="true">{{ item.avatar }}</el-avatar>
               <div class="tl-content">
-                <p><strong>{{ item.name }}</strong> {{ item.action }}</p>
+                <!-- 任务标题等 UGC 保留原文；邻居昵称走人名映射 -->
+                <p><strong>{{ localizePerson(item.name) }}</strong> {{ item.action }}</p>
                 <span class="tl-task">{{ item.task }}</span>
               </div>
               <time>{{ item.time }}</time>
             </div>
             <div v-if="!activities.length" class="inline-empty">
-              <el-icon><Connection /></el-icon>
-              <p>还没有完成的互助，完成第一个任务后这里会出现动态</p>
+              <el-icon aria-hidden="true"><Connection /></el-icon>
+              <p>{{ t('home.activityEmpty') }}</p>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div class="panel announcement-panel">
+        <section class="panel announcement-panel" aria-labelledby="announcement-title">
           <div class="section-head compact">
             <div>
-              <h2>平台公告</h2>
-              <p>了解平台最新消息与活动</p>
+              <h2 id="announcement-title">{{ t('home.noticeTitle') }}</h2>
+              <p>{{ t('home.noticeDesc') }}</p>
             </div>
-            <el-icon class="heading-icon"><Bell /></el-icon>
+            <el-icon class="heading-icon" aria-hidden="true"><Bell /></el-icon>
           </div>
           <div class="announcement-list">
             <button
@@ -216,29 +257,43 @@ onMounted(() => {
               :key="item.title + item.date"
               type="button"
               class="announcement-item"
+              :aria-label="t('home.noticeItemAria', {
+                title: item.title,
+                tag: noticeTagLabel(item.tag),
+                date: item.date
+              })"
               @click="showAnnouncement(item)"
             >
-              <div class="ann-body">
-                <el-tag size="small" effect="plain">{{ item.tag }}</el-tag>
-                <p>{{ item.title }}</p>
+              <span class="ann-body" aria-hidden="true">
+                <el-tag size="small" effect="plain">{{ noticeTagLabel(item.tag) }}</el-tag>
+                <strong class="ann-title">{{ item.title }}</strong>
                 <span class="ann-summary">{{ item.summary }}</span>
-              </div>
-              <time>{{ item.date }}</time>
+              </span>
+              <time aria-hidden="true">{{ item.date }}</time>
             </button>
           </div>
-          <button type="button" class="ann-more" @click="showAnnouncement()">查看全部公告</button>
-        </div>
+          <button type="button" class="ann-more" @click="showAnnouncement()">{{ t('home.noticeMore') }}</button>
+        </section>
       </aside>
-    </section>
+    </div>
 
     <p class="demo-footnote">
-      <el-icon><Document /></el-icon>
-      当前为课程演示版本，页面数据由 Java Spring Boot 后端接口提供（MySQL 演示数据）。
+      <el-icon aria-hidden="true"><Document /></el-icon>
+      {{ t('home.demoFootnote') }}
     </p>
   </div>
 </template>
 
 <style scoped lang="scss">
+/* 英文下首页各区标题更长，收紧小标题行高与按钮字距 */
+html[lang='en-US'] .section-head h2 {
+  letter-spacing: -0.01em;
+}
+
+html[lang='en-US'] .welcome-actions :deep(.el-button) {
+  letter-spacing: 0;
+}
+
 .home-page { display: flex; flex-direction: column; gap: 26px; }
 .section-block { display: flex; flex-direction: column; gap: 15px; }
 .section-block .section-head h2 { font-family: var(--font-slogan); font-weight: 900; letter-spacing: 0.5px; }
@@ -356,15 +411,17 @@ onMounted(() => {
 .inline-empty .el-icon { font-size: 26px; color: var(--color-primary); }
 .inline-empty p { margin: 0; }
 
-/* 底部两栏 */
+/* 底部两栏：左栏 minmax(0, 1.8fr) 可收缩，两栏等高（顶部/底部对齐） */
 .home-columns {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(320px, 1fr);
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
 }
-.col-right { display: grid; gap: 18px; }
+.home-columns > * { min-width: 0; }
+.col-right { display: grid; gap: 18px; align-content: start; min-width: 0; }
 .panel {
+  min-width: 0;
   padding: 20px;
   border: 1.5px solid #e3d2b4;
   border-radius: 16px;
@@ -372,52 +429,107 @@ onMounted(() => {
   box-shadow: var(--shadow-sm);
 }
 .compact h2 { font-size: var(--text-md); }
-.compact p { font-size: 10px; }
+.compact p { font-size: 11px; }
 .heading-icon { color: #d45832; font-size: 20px; }
 
-/* 热门任务列表 */
-.hot-list { display: grid; gap: 2px; margin-top: 10px; }
+/* 热门任务：左栏面板纵向撑满，列表与卡片随左栏宽度自适应 */
+.hot-panel { display: flex; flex-direction: column; }
+.hot-panel .inline-empty { flex: 1; justify-content: center; }
+
+/* 单列卡片列表：卡片宽度始终等于左栏内容宽度，不设固定像素宽 */
+.hot-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 14px;
+  min-width: 0;
+}
 .hot-item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
+  /* 以内容高度为基准，仅吸收少量多余空间，不把卡片拉高 */
+  flex: 1 1 auto;
   width: 100%;
-  padding: 10px 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
+  min-width: 0;
+  min-height: 96px;
+  box-sizing: border-box;
+  padding: 16px 20px;
+  border: 1.5px solid #e3d2b4;
+  border-radius: 14px;
+  background: #fffdf7;
+  box-shadow: 2px 2px 0 #e6d3ae;
   text-align: left;
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition:
+    transform var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
 }
-.hot-item:hover { background: var(--color-bg-subtle); }
+.hot-item:hover {
+  border-color: var(--color-primary);
+  background: #fffefb;
+  box-shadow: 3px 3px 0 #e0c79c;
+  transform: translateY(-1px);
+}
+.hot-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .hot-rank {
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--color-text-muted);
   background: var(--color-bg-hover);
   font-family: var(--font-data);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   flex-shrink: 0;
 }
 .hot-rank.top { color: #fff8ec; background: var(--color-primary); }
-.hot-avatar { flex-shrink: 0; font-size: 12px; font-weight: 800; }
-.hot-copy { flex: 1; min-width: 0; }
+.hot-avatar { flex-shrink: 0; font-size: 13px; font-weight: 800; }
+.hot-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .hot-copy strong {
   display: block;
   overflow: hidden;
   color: var(--color-text-primary);
-  font-size: var(--text-xs);
+  font-size: var(--text-md);
   font-weight: var(--weight-semibold);
+  line-height: 1.35;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.hot-copy span { color: var(--color-text-placeholder); font-size: 10px; }
-.hot-reward { color: var(--color-primary-dark); font-family: var(--font-data); font-size: var(--text-base); font-weight: 800; flex-shrink: 0; }
+.hot-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.hot-meta {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hot-langs { display: flex; min-width: 0; max-width: 100%; margin-top: 2px; }
+.hot-reward {
+  flex-shrink: 0;
+  color: var(--color-primary-dark);
+  font-family: var(--font-data);
+  font-size: var(--text-lg);
+  font-weight: 800;
+  white-space: nowrap;
+}
 
 /* 动态时间线 */
 .timeline { position: relative; display: grid; gap: 14px; margin-top: 12px; padding-left: 6px; }
@@ -447,8 +559,8 @@ onMounted(() => {
 .tl-content { flex: 1; min-width: 0; }
 .tl-content p { margin: 0 0 3px; color: var(--color-text-secondary); font-size: var(--text-xs); line-height: 1.6; }
 .tl-content p strong { color: var(--color-text-primary); }
-.tl-task { color: var(--color-text-muted); font-size: 10px; }
-.timeline-item time { color: var(--color-text-placeholder); font-size: 9px; white-space: nowrap; padding-top: 3px; }
+.tl-task { color: var(--color-text-muted); font-size: 11px; }
+.timeline-item time { color: var(--color-text-placeholder); font-size: 11px; white-space: nowrap; padding-top: 3px; }
 
 /* 公告便签 */
 .announcement-list { display: grid; gap: 8px; margin-top: 12px; }
@@ -466,13 +578,15 @@ onMounted(() => {
   transition: border-color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
 }
 .announcement-item:hover { border-color: var(--color-primary); transform: translateY(-1px); box-shadow: var(--shadow-xs); }
-.ann-body { flex: 1; min-width: 0; }
-.ann-body p { margin: 6px 0 3px; color: var(--color-text-primary); font-size: var(--text-xs); font-weight: 700; }
-.ann-summary { display: block; color: var(--color-text-muted); font-size: 10px; line-height: 1.6; }
-.announcement-item time { color: var(--color-text-placeholder); font-size: 9px; white-space: nowrap; padding-top: 3px; }
+.ann-body { flex: 1; min-width: 0; display: block; }
+.ann-body p,
+.ann-title { display: block; margin: 6px 0 3px; color: var(--color-text-primary); font-size: var(--text-xs); font-weight: 700; }
+.ann-summary { display: block; color: var(--color-text-muted); font-size: 11px; line-height: 1.6; }
+.announcement-item time { color: var(--color-text-placeholder); font-size: 11px; white-space: nowrap; padding-top: 3px; }
 .ann-more {
   margin-top: 10px;
   width: 100%;
+  min-height: var(--tap-min);
   padding: 8px;
   border: 1.5px dashed #c9a876;
   border-radius: 10px;
@@ -492,17 +606,36 @@ onMounted(() => {
   gap: 6px;
   margin: 0;
   color: var(--color-text-placeholder);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 @media (max-width: 1280px) {
   .task-grid { grid-template-columns: repeat(2, 1fr); }
   .home-columns { grid-template-columns: 1fr; }
+  /* 单列堆叠时卡片按内容高度排布，宽度仍占满内容区 */
+  .hot-list { flex: initial; }
+  .hot-item { flex: 0 0 auto; }
 }
 @media (max-width: 900px) {
   .home-hero { grid-template-columns: 1fr; padding: 26px 22px; gap: 8px; }
   .hero-match { min-height: 300px; }
   .welcome-metrics { display: none; }
   .task-grid { grid-template-columns: 1fr; }
+}
+/* 窄屏（手机）：收紧卡片内边距与头像/名次尺寸，标题允许两行换行，避免文字被过度裁剪 */
+@media (max-width: 640px) {
+  .hot-item { padding: 12px 14px; gap: 10px; }
+  .hot-rank { width: 22px; height: 22px; font-size: 11px; }
+  .hot-avatar { --el-avatar-size: 34px !important; font-size: 12px; }
+  .hot-copy strong {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    /* 预留两行标题高度，保证移动端每张卡片等高 */
+    min-height: 2.7em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .hot-reward { font-size: var(--text-md); }
 }
 </style>

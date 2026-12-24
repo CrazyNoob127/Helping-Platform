@@ -27,7 +27,7 @@ public class MatchController {
     @Operation(summary = "执行智能匹配")
     @PostMapping("/run")
     public Result<MatchResult> run(@RequestBody MatchRequest request) {
-        return Result.success("匹配完成", matchService.run(request));
+        return Result.success("match.done", matchService.run(request));
     }
 
     @Operation(summary = "匹配记录列表")

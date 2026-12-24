@@ -1,7 +1,7 @@
-/* Axios 实例与拦截器：第一阶段仅完成基础设施，页面仍使用本地 mock 数据。
-   联调时把各 api 模块中的 mock 分支删除即可切换真实接口。 */
+/* Axios 实例与拦截器：统一注入语言参数，并做可翻译的错误提示。 */
 import axios, { type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
+import { currentLocale, translate } from '@/i18n'
 
 /** 是否处于 mock 模式：.env 中 VITE_USE_MOCK=true 时开启 */
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
@@ -12,11 +12,23 @@ const request = axios.create({
   headers: { 'Content-Type': 'application/json' }
 })
 
-/** 统一响应结构，与后续 Spring Boot 返回体保持一致 */
+/** 统一响应结构：code=200 成功；messageKey 为可选的多语言 key（后端改造后返回） */
 export interface ApiResult<T> {
   code: number
   message: string
   data: T
+  messageKey?: string
+}
+
+/** 后端文案 → 当前语言：优先用 messageKey 做前端映射，其次使用后端已本地化的 message */
+function localizeResult(body: { message?: string; messageKey?: string } | undefined): string {
+  if (!body) return translate('error.requestFailed')
+  if (body.messageKey) {
+    const text = translate(body.messageKey)
+    // translate 缺 key 时会原样返回 key，此时回退到后端文案
+    if (text && text !== body.messageKey) return text
+  }
+  return body.message || translate('error.requestFailed')
 }
 
 request.interceptors.request.use(
@@ -28,6 +40,9 @@ request.interceptors.request.use(
     } catch {
       // 本地存储不可用时按未登录处理
     }
+    // 语言协商：接口路径与业务参数不变，仅追加语言标识
+    config.headers['Accept-Language'] = currentLocale.value
+    config.params = { ...(config.params ?? {}), lang: currentLocale.value }
     return config
   },
   (error: unknown) => Promise.reject(error)
@@ -38,18 +53,27 @@ request.interceptors.response.use(
     const body = response.data
     // 后端约定 code=200 表示成功，兼容早期 mock 的 code=0
     if (body && typeof body === 'object' && 'code' in body && body.code !== 0 && body.code !== 200) {
-      ElMessage.error(body.message || '请求失败')
-      return Promise.reject(new Error(body.message))
+      const message = localizeResult(body)
+      ElMessage.error(message)
+      return Promise.reject(new Error(message))
     }
     return response
   },
-  (error: { response?: { status?: number } }) => {
+  (error: { response?: { status?: number; data?: { message?: string; messageKey?: string } } }) => {
     const status = error.response?.status
+    const payload = error.response?.data
     if (status === 401) {
+      ElMessage.error(translate('error.unauthorized'))
       localStorage.removeItem('dashou-user')
       window.location.href = '/login'
+    } else if (status === 403) {
+      ElMessage.error(translate('error.forbidden'))
     } else if (status && status >= 500) {
-      ElMessage.error('服务暂时不可用，请稍后重试')
+      ElMessage.error(payload?.messageKey || payload?.message ? localizeResult(payload) : translate('error.serverDesc'))  // eslint-disable-line
+    } else if (payload?.message || payload?.messageKey) {
+      ElMessage.error(localizeResult(payload))
+    } else if (!error.response) {
+      ElMessage.error(translate('error.networkDesc'))
     }
     return Promise.reject(error)
   }

@@ -1,6 +1,7 @@
 package com.helpinghand.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.helpinghand.common.Messages;
 import com.helpinghand.dto.OverviewVO;
 import com.helpinghand.entity.RewardTask;
 import com.helpinghand.entity.SysMessage;
@@ -98,15 +99,17 @@ public class OverviewService {
         List<Map<String, Object>> list = new ArrayList<>();
         for (UserEvaluation evaluation : evaluations) {
             Map<String, Object> item = new LinkedHashMap<>();
-            String reviewer = evaluation.getReviewer() == null ? "邻居" : evaluation.getReviewer();
+            String reviewer = evaluation.getReviewer() == null
+                    ? Messages.t("overview.neighbor") : evaluation.getReviewer();
             item.put("name", reviewer);
             item.put("avatar", reviewer.substring(0, 1));
-            item.put("action", "完成了「" + evaluation.getTaskTitle() + "」");
+            item.put("action", Messages.t("overview.actionCompleted", evaluation.getTaskTitle()));
             String content = evaluation.getContent() == null ? "" : evaluation.getContent();
-            if (content.length() > 18) {
-                content = content.substring(0, 18) + "…";
+            int limit = Messages.isEnglish() ? 48 : 18;
+            if (content.length() > limit) {
+                content = content.substring(0, limit) + "…";
             }
-            item.put("task", evaluation.getRating() + " 星 · " + content);
+            item.put("task", Messages.t("overview.ratingMeta", evaluation.getRating(), content));
             item.put("time", evaluation.getDate());
             list.add(item);
         }
@@ -123,8 +126,9 @@ public class OverviewService {
         for (SysMessage message : messages) {
             Map<String, Object> item = new LinkedHashMap<>();
             String content = message.getContent() == null ? "" : message.getContent();
-            item.put("tag", message.getTaskTitle() == null ? "平台公告" : message.getTaskTitle());
-            item.put("title", content.length() > 24 ? content.substring(0, 24) + "…" : content);
+            item.put("tag", message.getTaskTitle() == null ? Messages.t("overview.noticeTag") : message.getTaskTitle());
+            int limit = Messages.isEnglish() ? 60 : 24;
+            item.put("title", content.length() > limit ? content.substring(0, limit) + "…" : content);
             item.put("summary", message.getContent());
             item.put("date", message.getTimeLabel());
             list.add(item);

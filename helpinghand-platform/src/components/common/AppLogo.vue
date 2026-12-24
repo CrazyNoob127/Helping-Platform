@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 
 withDefaults(defineProps<{
   size?: 'sm' | 'md' | 'lg'
@@ -12,6 +13,8 @@ withDefaults(defineProps<{
   light: false,
   to: ''
 })
+
+const { t } = useI18n()
 </script>
 
 <template>
@@ -22,7 +25,7 @@ withDefaults(defineProps<{
     :class="[`is-${size}`, { 'is-light': light }]"
   >
     <span class="logo-mark">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
         <path
           d="M12 21S3 15.5 3 9.5C3 5.5 8 3.5 12 8C16 3.5 21 5.5 21 9.5C21 15.5 12 21 12 21Z"
           fill="currentColor"
@@ -38,8 +41,8 @@ withDefaults(defineProps<{
       </svg>
     </span>
     <span class="logo-text">
-      <strong>搭把手</strong>
-      <small v-if="subtitle">互帮互助平台</small>
+      <strong>{{ t('common.appName') }}</strong>
+      <small v-if="subtitle">{{ t('common.platformSubtitle') }}</small>
     </span>
   </component>
 </template>

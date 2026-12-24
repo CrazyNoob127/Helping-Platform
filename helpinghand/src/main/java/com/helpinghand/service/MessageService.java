@@ -103,18 +103,18 @@ public class MessageService {
     @Transactional
     public ChatMessageVO send(String conversationId, String content, String userId) {
         if (content == null || content.isBlank()) {
-            throw new BusinessException("消息内容不能为空");
+            throw new BusinessException("message.contentRequired");
         }
         List<SysMessage> list = messageMapper.selectList(new LambdaQueryWrapper<SysMessage>()
                 .eq(SysMessage::getConversationId, conversationId)
                 .eq(SysMessage::getUserId, userId)
                 .orderByDesc(SysMessage::getSortNo));
         if (list.isEmpty()) {
-            throw new BusinessException(404, "会话不存在");
+            throw new BusinessException(404, "message.conversationNotFound");
         }
         SysMessage latest = list.get(0);
         if ("system".equals(latest.getType())) {
-            throw new BusinessException("系统通知不支持回复");
+            throw new BusinessException("message.systemNoReply");
         }
         LocalDateTime now = LocalDateTime.now();
         SysMessage message = new SysMessage();

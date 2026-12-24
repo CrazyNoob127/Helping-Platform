@@ -3,6 +3,7 @@ package com.helpinghand.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.helpinghand.common.BusinessException;
 import com.helpinghand.common.IdGenerator;
+import com.helpinghand.common.LangTags;
 import com.helpinghand.entity.SysUser;
 import com.helpinghand.entity.UserSkill;
 import com.helpinghand.mapper.SysUserMapper;
@@ -31,9 +32,10 @@ public class UserService {
     public SysUser getById(String id) {
         SysUser user = userMapper.selectById(id);
         if (user == null) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(404, "user.notFound");
         }
         user.setSkills(skillsOf(id));
+        user.setLangTags(LangTags.split(user.getLangTagsText()));
         return user;
     }
 
@@ -55,7 +57,10 @@ public class UserService {
         }
         wrapper.orderByAsc(SysUser::getId);
         List<SysUser> users = userMapper.selectList(wrapper);
-        users.forEach(user -> user.setSkills(skillsOf(user.getId())));
+        users.forEach(user -> {
+            user.setSkills(skillsOf(user.getId()));
+            user.setLangTags(LangTags.split(user.getLangTagsText()));
+        });
         return users;
     }
 
@@ -63,7 +68,7 @@ public class UserService {
     public SysUser update(String id, SysUser payload) {
         SysUser existing = userMapper.selectById(id);
         if (existing == null) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(404, "user.notFound");
         }
         if (payload.getName() != null && !payload.getName().isBlank()) {
             existing.setName(payload.getName().trim());
@@ -83,6 +88,10 @@ public class UserService {
         if (payload.getMainCategory() != null) {
             existing.setMainCategory(payload.getMainCategory());
         }
+        // 个人常用沟通语言偏好：用户自由填写，规范化校验后逗号分隔落库
+        if (payload.getLangTags() != null) {
+            existing.setLangTagsText(LangTags.join(LangTags.normalize(payload.getLangTags())));
+        }
         existing.setUpdateTime(LocalDateTime.now());
         userMapper.updateById(existing);
 
@@ -96,15 +105,15 @@ public class UserService {
     @Transactional
     public SysUser register(SysUser payload) {
         if (payload.getAccount() == null || payload.getAccount().isBlank()) {
-            throw new BusinessException("请填写登录账号");
+            throw new BusinessException("user.accountRequired");
         }
         if (payload.getPassword() == null || payload.getPassword().isBlank()) {
-            throw new BusinessException("请填写登录密码");
+            throw new BusinessException("user.passwordRequired");
         }
         Long exists = userMapper.selectCount(new LambdaQueryWrapper<SysUser>()
                 .eq(SysUser::getAccount, payload.getAccount().trim()));
         if (exists != null && exists > 0) {
-            throw new BusinessException("该账号已被注册");
+            throw new BusinessException("user.accountExists");
         }
         SysUser user = new SysUser();
         user.setId(IdGenerator.userId());
@@ -125,6 +134,7 @@ public class UserService {
         user.setIdleStatus("空闲");
         user.setCompletedRate(100);
         user.setResponseTime("平均 15 分钟响应");
+        user.setLangTagsText(LangTags.join(LangTags.normalize(payload.getLangTags())));
         user.setCreateTime(LocalDateTime.now());
         user.setUpdateTime(LocalDateTime.now());
         userMapper.insert(user);

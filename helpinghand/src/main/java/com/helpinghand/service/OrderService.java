@@ -3,6 +3,7 @@ package com.helpinghand.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.helpinghand.common.BusinessException;
 import com.helpinghand.common.CurrentUser;
+import com.helpinghand.common.EnumLabels;
 import com.helpinghand.common.IdGenerator;
 import com.helpinghand.dto.OrderRequest;
 import com.helpinghand.entity.RewardTask;
@@ -42,7 +43,7 @@ public class OrderService {
     public TaskOrder detail(String id) {
         TaskOrder order = orderMapper.selectById(id);
         if (order == null) {
-            throw new BusinessException(404, "订单不存在");
+            throw new BusinessException(404, "order.notFound");
         }
         return order;
     }
@@ -50,34 +51,34 @@ public class OrderService {
     @Transactional
     public TaskOrder accept(OrderRequest request) {
         if (request.getTaskId() == null || request.getTaskId().isBlank()) {
-            throw new BusinessException("请选择要接受的任务");
+            throw new BusinessException("order.taskRequired");
         }
         String helperId = request.getHelperId() == null || request.getHelperId().isBlank()
                 ? CurrentUser.get() : request.getHelperId();
         RewardTask task = taskMapper.selectById(request.getTaskId());
         if (task == null) {
-            throw new BusinessException(404, "任务不存在");
+            throw new BusinessException(404, "task.notFound");
         }
         if ("已完成".equals(task.getStatus()) || "已关闭".equals(task.getStatus())) {
-            throw new BusinessException("该任务已结束，无法接单");
+            throw new BusinessException("order.taskClosed");
         }
         // 前端只在「招募中」时放开接单按钮，这里做一次服务端校验，避免并发/重复接单
         if (!"招募中".equals(task.getStatus())) {
-            throw new BusinessException("该任务已被其他邻居接单，当前状态：" + task.getStatus());
+            throw new BusinessException("order.taskTaken", EnumLabels.status(task.getStatus()));
         }
         if (helperId.equals(task.getPublisherId())) {
-            throw new BusinessException("不能接受自己发布的任务");
+            throw new BusinessException("order.cannotAcceptOwn");
         }
         Long exists = orderMapper.selectCount(new LambdaQueryWrapper<TaskOrder>()
                 .eq(TaskOrder::getTaskId, task.getId())
                 .eq(TaskOrder::getHelperId, helperId)
                 .ne(TaskOrder::getStatus, "已取消"));
         if (exists != null && exists > 0) {
-            throw new BusinessException("你已经接受过这个任务了");
+            throw new BusinessException("order.alreadyAccepted");
         }
         SysUser helper = userMapper.selectById(helperId);
         if (helper == null) {
-            throw new BusinessException("帮助者不存在");
+            throw new BusinessException("order.helperNotFound");
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -107,7 +108,7 @@ public class OrderService {
     public TaskOrder start(String id) {
         TaskOrder order = detail(id);
         if ("已完成".equals(order.getStatus()) || "已取消".equals(order.getStatus())) {
-            throw new BusinessException("该订单已结束");
+            throw new BusinessException("order.orderClosed");
         }
         order.setStatus("进行中");
         order.setUpdateTime(LocalDateTime.now());
@@ -120,7 +121,7 @@ public class OrderService {
     public TaskOrder submit(String id) {
         TaskOrder order = detail(id);
         if ("已完成".equals(order.getStatus())) {
-            throw new BusinessException("订单已完成");
+            throw new BusinessException("order.orderCompleted");
         }
         order.setStatus("待处理");
         order.setUpdateTime(LocalDateTime.now());
@@ -159,7 +160,7 @@ public class OrderService {
     public TaskOrder cancel(String id) {
         TaskOrder order = detail(id);
         if ("已完成".equals(order.getStatus())) {
-            throw new BusinessException("已完成的订单不能取消");
+            throw new BusinessException("order.cannotCancelCompleted");
         }
         order.setStatus("已取消");
         order.setUpdateTime(LocalDateTime.now());
@@ -183,7 +184,7 @@ public class OrderService {
                 .ne(TaskOrder::getStatus, "已取消")
                 .orderByDesc(TaskOrder::getCreateTime));
         if (orders.isEmpty()) {
-            throw new BusinessException(404, "还没有接受该任务");
+            throw new BusinessException(404, "order.notAccepted");
         }
         return orders.get(0);
     }

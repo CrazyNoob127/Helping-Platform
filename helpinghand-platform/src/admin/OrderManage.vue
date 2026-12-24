@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { tList } from '@/i18n'
 import {
   Search, Refresh, Money, CircleCheck, Clock, Wallet,
   View, Download, Document
@@ -14,9 +16,16 @@ import { fetchOrders } from '../api/admin'
 import { confirmOrder } from '../api/order'
 import type { StatItem } from '../types/common'
 import { exportCsv } from '../utils/csv'
+import { enumLabel } from '../i18n/enums'
+import { localizePerson } from '../i18n/data'
+import { currentLocale } from '../i18n'
+import { formatMoney, formatNumber } from '../utils/locale-format'
 
+const { t } = useI18n()
+
+const ALL = '全部'
 const keyword = ref('')
-const statusFilter = ref('全部')
+const statusFilter = ref(ALL)
 const currentPage = ref(1)
 const pageSize = 8
 
@@ -25,17 +34,21 @@ const orders = ref<AdminOrder[]>([])
 const detailVisible = ref(false)
 const currentOrder = ref<AdminOrder | null>(null)
 
-const statuses = ['全部', '待处理', '进行中', '已完成', '已取消']
+const statusValues = [ALL, '待处理', '进行中', '已完成', '已取消']
+const statusOptions = computed(() => statusValues.map((value) => ({
+  value,
+  label: value === ALL ? t('adminOrders.filterAllStatuses') : enumLabel(value, 'order')
+})))
 
 const stats = computed<StatItem[]>(() => {
   const finished = orders.value.filter((item) => item.status === '已完成')
   const total = orders.value.reduce((sum, item) => sum + item.amount, 0)
   const settled = finished.reduce((sum, item) => sum + item.amount, 0)
   return [
-    { label: '订单总量', value: orders.value.length, icon: Document, color: '#2563EB', bg: '#EFF6FF', hint: '来自数据库 task_order' },
-    { label: '进行中订单', value: orders.value.filter((item) => item.status === '进行中').length, icon: Clock, color: '#F59E0B', bg: '#FFFBEB', hint: '含待确认完成' },
-    { label: '已完成订单', value: finished.length, icon: CircleCheck, color: '#10B981', bg: '#ECFDF5', hint: `已结算 ¥${settled}` },
-    { label: '累计成交额', value: total.toLocaleString(), icon: Money, color: '#7C3AED', bg: '#F5F3FF', suffix: ' 元', hint: `共 ${orders.value.length} 笔订单` }
+    { label: t('adminOrders.statTotal'), value: orders.value.length, icon: Document, color: '#2563EB', bg: '#EFF6FF', hint: t('adminOrders.statTotalHint') },
+    { label: t('adminOrders.statDoing'), value: orders.value.filter((item) => item.status === '进行中').length, icon: Clock, color: '#F59E0B', bg: '#FFFBEB', hint: t('adminOrders.statDoingHint') },
+    { label: t('adminOrders.statDone'), value: finished.length, icon: CircleCheck, color: '#10B981', bg: '#ECFDF5', hint: t('adminOrders.statDoneHint', { amount: formatMoney(settled) }) },
+    { label: t('adminOrders.statAmount'), value: formatNumber(total), icon: Money, color: '#7C3AED', bg: '#F5F3FF', suffix: currentLocale.value === 'en-US' ? ' CNY' : ' 元', hint: t('adminOrders.statAmountHint', { n: orders.value.length }) }
   ]
 })
 
@@ -47,7 +60,7 @@ const filteredOrders = computed(() => {
       || item.taskTitle.toLowerCase().includes(key)
       || item.client.includes(key)
       || item.helper.includes(key)
-    const matchStatus = statusFilter.value === '全部' || item.status === statusFilter.value
+    const matchStatus = statusFilter.value === ALL || item.status === statusFilter.value
     return matchKeyword && matchStatus
   })
 })
@@ -59,7 +72,7 @@ const pagedOrders = computed(() => {
 
 function resetFilters() {
   keyword.value = ''
-  statusFilter.value = '全部'
+  statusFilter.value = ALL
   currentPage.value = 1
 }
 
@@ -72,37 +85,37 @@ async function completeOrder(order: AdminOrder) {
   if (order.status !== '进行中') return
   try {
     await confirmOrder(order.id)
-    ElMessage.success(`订单 ${order.id} 已标记完成`)
+    ElMessage.success(t('adminOrders.toastCompleted', { id: order.id }))
     orders.value = await fetchOrders()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '操作失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : t('adminOrders.toastFail'))
   }
 }
 
 // 导出当前筛选结果为真实 CSV 文件
 function exportOrders() {
   exportCsv(
-    `订单列表_${Date.now()}.csv`,
-    ['订单编号', '任务标题', '委托方', '帮助者', '悬赏金额', '状态', '创建时间', '完成时间'],
+    t('adminOrders.csvFileName', { ts: Date.now() }),
+    tList<string>('adminOrders.csvHeaders'),
     filteredOrders.value.map((order) => [
       order.id,
       order.taskTitle,
-      order.client,
-      order.helper,
+      localizePerson(order.client),
+      localizePerson(order.helper),
       order.amount,
-      order.status,
+      enumLabel(order.status, 'order'),
       order.createdAt,
       order.finishedAt
     ])
   )
-  ElMessage.success(`已导出 ${filteredOrders.value.length} 条订单数据`)
+  ElMessage.success(t('adminOrders.toastExported', { n: filteredOrders.value.length }))
 }
 
 onMounted(async () => {
   try {
     orders.value = await fetchOrders()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '订单列表加载失败')
+    ElMessage.error(error instanceof Error ? error.message : t('adminOrders.toastLoadFail'))
   }
 })
 </script>
@@ -110,14 +123,14 @@ onMounted(async () => {
 <template>
   <div class="page-wrap">
     <PageHeader
-      title="订单管理"
-      description="跟踪每一次互助委托的订单状态、委托双方与悬赏金额结算情况。"
-      :breadcrumb="[{ label: '管理端', to: '/admin/dashboard' }, { label: '订单管理' }]"
+      :title="t('adminOrders.title')"
+      :description="t('adminOrders.desc')"
+      :breadcrumb="[{ label: t('adminDashboard.breadcrumbAdmin'), to: '/admin/dashboard' }, { label: t('adminOrders.title') }]"
     >
       <template #actions>
-        <el-button @click="resetFilters"><el-icon><Refresh /></el-icon> 重置</el-button>
+        <el-button @click="resetFilters"><el-icon><Refresh /></el-icon> {{ t('adminOrders.reset') }}</el-button>
         <el-button type="primary" @click="exportOrders">
-          <el-icon><Download /></el-icon> 导出订单
+          <el-icon><Download /></el-icon> {{ t('adminOrders.exportOrders') }}
         </el-button>
       </template>
     </PageHeader>
@@ -138,40 +151,44 @@ onMounted(async () => {
     </section>
 
     <section class="filter-bar">
-      <el-input v-model="keyword" class="search-input" clearable placeholder="搜索订单编号、任务名称或委托双方" :prefix-icon="Search" />
-      <el-select v-model="statusFilter" class="select">
-        <el-option v-for="item in statuses" :key="item" :label="item === '全部' ? '全部状态' : item" :value="item" />
+      <el-input v-model="keyword" class="search-input" clearable :placeholder="t('adminOrders.searchPlaceholder')" :aria-label="t('adminOrders.searchPlaceholder')" :prefix-icon="Search" />
+      <el-select v-model="statusFilter" class="select" :aria-label="t('adminOrders.filterAllStatuses')">
+        <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
       <div class="filter-spacer"></div>
-      <span class="filter-result">共 {{ filteredOrders.length }} 条订单</span>
+      <span class="filter-result">{{ t('adminOrders.filterResult', { n: filteredOrders.length }) }}</span>
     </section>
 
     <section class="table-card">
       <div class="table-toolbar">
-        <h3>订单列表<span>订单状态流转：待处理 → 进行中 → 已完成</span></h3>
+        <h3>{{ t('adminOrders.listTitle') }}<span>{{ t('adminOrders.listDesc') }}</span></h3>
       </div>
 
       <el-table v-if="pagedOrders.length" :data="pagedOrders" style="width: 100%">
-        <el-table-column prop="id" label="订单编号" width="152" />
-        <el-table-column prop="taskTitle" label="任务名称" min-width="250" show-overflow-tooltip />
-        <el-table-column prop="client" label="委托方" width="104" />
-        <el-table-column prop="helper" label="受托方" width="104" />
-        <el-table-column prop="amount" label="悬赏金额" width="104">
+        <el-table-column prop="id" :label="t('adminOrders.colId')" width="146" class-name="col-nowrap" />
+        <el-table-column prop="taskTitle" :label="t('adminOrders.colTask')" min-width="160" show-overflow-tooltip />
+        <el-table-column :label="t('adminOrders.colClient')" min-width="110" show-overflow-tooltip>
+          <template #default="{ row }">{{ localizePerson(row.client) }}</template>
+        </el-table-column>
+        <el-table-column :label="t('adminOrders.colHelper')" min-width="110" show-overflow-tooltip>
+          <template #default="{ row }">{{ localizePerson(row.helper) }}</template>
+        </el-table-column>
+        <el-table-column prop="amount" :label="t('adminOrders.colAmount')" width="100">
           <template #default="{ row }">
-            <span class="amount">¥{{ row.amount }}</span>
+            <span class="amount">{{ formatMoney(row.amount) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="订单状态" width="110">
+        <el-table-column :label="t('adminOrders.colStatus')" width="116">
           <template #default="{ row }">
             <StatusTag :status="row.status" />
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="下单时间" width="116" />
-        <el-table-column prop="finishedAt" label="完成时间" width="116" />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column prop="createdAt" :label="t('adminOrders.colCreated')" width="96" />
+        <el-table-column prop="finishedAt" :label="t('adminOrders.colFinished')" width="96" />
+        <el-table-column :label="t('adminOrders.colActions')" width="152" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openDetail(row)">
-              <el-icon><View /></el-icon>详情
+              <el-icon><View /></el-icon>{{ t('adminOrders.actionDetail') }}
             </el-button>
             <el-button
               link
@@ -180,7 +197,7 @@ onMounted(async () => {
               :disabled="row.status !== '进行中'"
               @click="completeOrder(row)"
             >
-              <el-icon><CircleCheck /></el-icon>标记完成
+              <el-icon><CircleCheck /></el-icon>{{ t('adminOrders.actionComplete') }}
             </el-button>
           </template>
         </el-table-column>
@@ -188,11 +205,11 @@ onMounted(async () => {
 
       <EmptyState
         v-else
-        title="没有匹配的订单"
-        description="当前筛选条件下暂无订单记录，请调整关键词或状态后重试。"
+        :title="t('adminOrders.emptyTitle')"
+        :description="t('adminOrders.emptyDesc')"
         :icon="Document"
       >
-        <el-button type="primary" plain @click="resetFilters">重置筛选</el-button>
+        <el-button type="primary" plain @click="resetFilters">{{ t('adminOrders.resetFilter') }}</el-button>
       </EmptyState>
 
       <el-pagination
@@ -205,7 +222,7 @@ onMounted(async () => {
       />
     </section>
 
-    <el-dialog v-model="detailVisible" title="订单详情" width="560px">
+    <el-dialog v-model="detailVisible" :title="t('adminOrders.detailTitle')" width="560px">
       <div v-if="currentOrder" class="detail-body">
         <div class="order-head">
           <span class="order-icon"><el-icon><Wallet /></el-icon></span>
@@ -222,22 +239,22 @@ onMounted(async () => {
           simple
           class="order-steps"
         >
-          <el-step title="待处理" />
-          <el-step title="进行中" />
-          <el-step title="已完成" />
+          <el-step :title="t('adminOrders.stepPending')" />
+          <el-step :title="t('adminOrders.stepDoing')" />
+          <el-step :title="t('adminOrders.stepDone')" />
         </el-steps>
 
         <el-descriptions :column="2" size="small" border>
-          <el-descriptions-item label="委托方">{{ currentOrder.client }}</el-descriptions-item>
-          <el-descriptions-item label="受托方">{{ currentOrder.helper }}</el-descriptions-item>
-          <el-descriptions-item label="悬赏金额">¥{{ currentOrder.amount }}</el-descriptions-item>
-          <el-descriptions-item label="下单时间">{{ currentOrder.createdAt }}</el-descriptions-item>
-          <el-descriptions-item label="完成时间">{{ currentOrder.finishedAt }}</el-descriptions-item>
-          <el-descriptions-item label="结算方式">平台担保（演示）</el-descriptions-item>
+          <el-descriptions-item :label="t('adminOrders.labelClient')">{{ localizePerson(currentOrder.client) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminOrders.labelHelper')">{{ localizePerson(currentOrder.helper) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminOrders.labelAmount')">{{ formatMoney(currentOrder.amount) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminOrders.labelCreated')">{{ currentOrder.createdAt }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminOrders.labelFinished')">{{ currentOrder.finishedAt }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminOrders.labelSettlement')">{{ t('adminOrders.settlementValue') }}</el-descriptions-item>
         </el-descriptions>
       </div>
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button @click="detailVisible = false">{{ t('adminOrders.close') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -250,6 +267,7 @@ onMounted(async () => {
 .filter-result { color: var(--color-text-muted); font-size: var(--text-xs); }
 
 .amount { color: var(--color-warning); font-family: var(--font-number); font-weight: 700; }
+.col-nowrap .cell { white-space: nowrap; }
 
 .order-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .order-icon {

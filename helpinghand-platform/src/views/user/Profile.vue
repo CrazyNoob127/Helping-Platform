@@ -2,6 +2,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { tList } from '@/i18n'
 import {
   User, Location, Star, EditPen, SwitchButton, Medal,
   Connection, CircleCheck, Lock, Bell, ChatDotRound, Tickets
@@ -10,22 +12,46 @@ import PageHeader from '../../components/common/PageHeader.vue'
 import StatisticCard from '../../components/common/StatisticCard.vue'
 import StatusTag from '../../components/common/StatusTag.vue'
 import EmptyState from '../../components/common/EmptyState.vue'
+import LangTagInput from '../../components/common/LangTagInput.vue'
+import LangTags from '../../components/common/LangTags.vue'
 import { useUserStore } from '../../stores/user'
 import { useTaskStore } from '../../stores/task'
 import { fetchCurrentUser, updateUser } from '../../api/user'
 import { fetchEvaluations } from '../../api/evaluation'
+import { enumLabel } from '../../i18n/enums'
+import { localizePerson, localizeRegion, localizeSkill } from '../../i18n/data'
+import { formatMoney } from '../../utils/locale-format'
 
 const router = useRouter()
 const userStore = useUserStore()
 const taskStore = useTaskStore()
+const { t } = useI18n()
 
 const editing = ref(false)
+/** 个人常用沟通语言：跟随当前语言的快捷建议，点击按原文添加；用于智能匹配默认语言条件 */
+const langSuggestions = computed(() => tList<string>('langTag.suggestions'))
+
+/** 技能预设：value 保持中文原始标签（与库中已存标签一致），展示文案随当前语言切换 */
+const skillPresets = computed(() => [
+  { value: '代取快递', label: t('profile.skillPresets.express') },
+  { value: '搬运', label: t('profile.skillPresets.heavy') },
+  { value: '电脑维修', label: t('profile.skillPresets.repair') },
+  { value: '陪伴聊天', label: t('profile.skillPresets.chat') },
+  { value: '学习辅导', label: t('profile.skillPresets.tutoring') }
+])
+
+/** 后端存的是「平均 6 分钟响应」这类展示串：取出分钟数按当前语言重新格式化 */
+const responseText = computed(() => {
+  const minutes = Number(/\d+/.exec(profile.responseTime)?.[0] ?? 0)
+  return minutes ? t('matching.responseTime', { n: minutes }) : profile.responseTime
+})
 
 const profile = reactive({
   nickname: '',
   phone: '',
   community: '',
   skills: [] as string[],
+  langTags: [] as string[],
   intro: '',
   rating: 5,
   helpedCount: 0,
@@ -55,8 +81,8 @@ interface ReviewItem {
 const reviews = ref<ReviewItem[]>([])
 
 const myRows = computed(() => [
-  ...taskStore.myAccepted.map((task) => ({ task, role: '承接' })),
-  ...taskStore.published.map((task) => ({ task, role: '发布' }))
+  ...taskStore.myAccepted.map((task) => ({ task, role: t('profile.roleAccepted') })),
+  ...taskStore.published.map((task) => ({ task, role: t('profile.rolePublished') }))
 ])
 
 const averageRating = computed(() => {
@@ -67,18 +93,20 @@ const averageRating = computed(() => {
 })
 
 const stats = computed(() => [
-  { label: '完成互助', value: profile.helpedCount, icon: CircleCheck, color: '#55633A', bg: '#EEF1E2', hint: '来自数据库的累计完成数' },
-  { label: '发布悬赏', value: profile.publishedCount, icon: Connection, color: '#B8432A', bg: '#FBE9E2', hint: '含进行中的悬赏' },
-  { label: '用户评分', value: averageRating.value, suffix: ' 分', icon: Star, color: '#8a6414', bg: '#FBF1DA', hint: '来自互助对象的评价' },
-  { label: '互助积分', value: profile.helpedCount * 20, icon: Medal, color: '#8a5a34', bg: '#F3EADB', hint: '积分规则：完成 1 次 +20' }
+  { label: t('profile.statHelped'), value: profile.helpedCount, icon: CircleCheck, color: '#55633A', bg: '#EEF1E2', hint: t('profile.statHelpedHint') },
+  { label: t('profile.statPublished'), value: profile.publishedCount, icon: Connection, color: '#B8432A', bg: '#FBE9E2', hint: t('profile.statPublishedHint') },
+  { label: t('profile.statRating'), value: averageRating.value, suffix: ` ${t('unit.score')}`, icon: Star, color: '#8a6414', bg: '#FBF1DA', hint: t('profile.statRatingHint') },
+  { label: t('profile.statPoints'), value: profile.helpedCount * 20, icon: Medal, color: '#8a5a34', bg: '#F3EADB', hint: t('profile.statPointsHint') }
 ])
+
+const roleLabel = computed(() => (profile.role ? enumLabel(profile.role, 'role') : t('profile.roleDefault')))
 
 // 信用标签按真实评分推导，加入天数按数据库 join_date 计算
 const creditLabel = computed(() => {
   const rating = Number(averageRating.value) || 0
-  if (rating >= 4.8) return '信用优秀'
-  if (rating >= 4.5) return '信用良好'
-  return '信用一般'
+  if (rating >= 4.8) return t('profile.creditExcellent')
+  if (rating >= 4.5) return t('profile.creditGood')
+  return t('profile.creditFair')
 })
 
 // 信用等级同样由真实评分与完成率推导
@@ -90,6 +118,13 @@ const creditGrade = computed(() => {
   return 'C'
 })
 
+const creditDesc = computed(() => t(creditGrade.value === 'A' ? 'profile.creditDescA' : 'profile.creditDescB', {
+  helped: profile.helpedCount,
+  reviews: reviews.value.length,
+  rating: averageRating.value,
+  grade: creditGrade.value
+}))
+
 const joinedDays = computed(() => {
   if (!profile.joinDate) return null
   const start = new Date(profile.joinDate)
@@ -99,7 +134,7 @@ const joinedDays = computed(() => {
 
 async function saveProfile() {
   if (!profile.nickname.trim()) {
-    ElMessage.warning('昵称不能为空')
+    ElMessage.warning(t('profile.toastNicknameEmpty'))
     return
   }
   try {
@@ -108,15 +143,17 @@ async function saveProfile() {
       phone: profile.phone,
       community: profile.community,
       skills: profile.skills,
+      langTags: profile.langTags,
       intro: profile.intro
     })
     profile.nickname = updated.name
     profile.skills = updated.skills ?? profile.skills
+    profile.langTags = updated.langTags ?? profile.langTags
     userStore.updateProfile({ nickname: updated.name, avatar: updated.avatar })
     editing.value = false
-    ElMessage.success('资料已保存')
+    ElMessage.success(t('profile.toastSaved'))
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '保存失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : t('profile.toastSaveFail'))
   }
 }
 
@@ -132,6 +169,7 @@ onMounted(async () => {
     profile.phone = user.phone
     profile.community = user.community
     profile.skills = user.skills ?? []
+    profile.langTags = (user.langTags ?? []).filter(Boolean)
     profile.intro = (user as unknown as { intro?: string }).intro ?? ''
     profile.rating = Number(user.rating ?? 5)
     profile.helpedCount = user.helpedCount ?? 0
@@ -153,7 +191,7 @@ onMounted(async () => {
     }))
     await taskStore.loadMyTasks()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '个人资料加载失败')
+    ElMessage.error(error instanceof Error ? error.message : t('profile.toastLoadFail'))
   }
 })
 </script>
@@ -161,53 +199,62 @@ onMounted(async () => {
 <template>
   <div class="page-wrap">
     <PageHeader
-      title="个人中心"
-      description="维护你的互助资料与技能标签，完整的资料可以提升匹配成功率。"
-      :breadcrumb="[{ label: '首页', to: '/home' }, { label: '个人中心' }]"
+      :title="t('profile.title')"
+      :description="t('profile.desc')"
+      :breadcrumb="[{ label: t('nav.home'), to: '/home' }, { label: t('profile.title') }]"
     >
       <template #actions>
-        <el-button class="btn-sticker btn-sticker--paper btn-sticker--sm" @click="editing = !editing">
-          <el-icon><EditPen /></el-icon> {{ editing ? '取消编辑' : '编辑资料' }}
+        <el-button
+          class="btn-sticker btn-sticker--paper btn-sticker--sm"
+          :aria-label="editing ? t('profile.cancelEditAria') : t('profile.editAria')"
+          :aria-pressed="editing"
+          @click="editing = !editing"
+        >
+          <el-icon aria-hidden="true"><EditPen /></el-icon> {{ editing ? t('profile.cancelEdit') : t('profile.edit') }}
         </el-button>
-        <el-button class="btn-sticker btn-sticker--paper btn-sticker--sm" @click="logout">
-          <el-icon><SwitchButton /></el-icon> 退出登录
+        <el-button class="btn-sticker btn-sticker--paper btn-sticker--sm" :aria-label="t('action.logout')" @click="logout">
+          <el-icon aria-hidden="true"><SwitchButton /></el-icon> {{ t('action.logout') }}
         </el-button>
       </template>
     </PageHeader>
 
     <!-- 用户概览 -->
-    <section class="profile-hero">
+    <section class="profile-hero" aria-labelledby="profile-hero-title">
       <div class="hero-main">
-        <el-avatar :size="72" class="hero-avatar">{{ userStore.avatarText }}</el-avatar>
+        <el-avatar :size="72" class="hero-avatar" aria-hidden="true">{{ userStore.avatarText }}</el-avatar>
         <div class="hero-info">
-          <h2>
-            {{ userStore.displayName }}
-            <el-tag size="small" effect="light" class="role-tag">{{ profile.role || '互助邻居' }}</el-tag>
+          <h2 id="profile-hero-title">
+            {{ localizePerson(userStore.displayName) }}
+            <el-tag size="small" effect="light" class="role-tag">{{ roleLabel }}</el-tag>
             <el-tag size="small" type="warning" effect="plain">{{ creditLabel }}</el-tag>
           </h2>
           <p class="hero-meta">
-            <span><el-icon><Location /></el-icon>{{ profile.community }}</span>
-            <span v-if="joinedDays"><el-icon><User /></el-icon>加入 {{ joinedDays }} 天</span>
-            <span v-if="profile.responseTime"><el-icon><ChatDotRound /></el-icon>{{ profile.responseTime }}</span>
+            <span><el-icon aria-hidden="true"><Location /></el-icon><span class="sr-only">{{ t('profile.communitySr') }}</span>{{ localizeRegion(profile.community) }}</span>
+            <span v-if="joinedDays"><el-icon aria-hidden="true"><User /></el-icon>{{ t('profile.joinedDays', { n: joinedDays }) }}</span>
+            <span v-if="profile.responseTime"><el-icon aria-hidden="true"><ChatDotRound /></el-icon><span class="sr-only">{{ t('profile.responseSr') }}</span>{{ responseText }}</span>
           </p>
           <div class="hero-skills">
-            <el-tag v-for="skill in profile.skills" :key="skill" size="small" effect="plain">{{ skill }}</el-tag>
+            <el-tag v-for="skill in profile.skills" :key="skill" size="small" effect="plain">{{ localizeSkill(skill) }}</el-tag>
+          </div>
+          <div class="hero-langs">
+            <span class="hero-langs-label">{{ t('profile.langTagsLabel') }}</span>
+            <LangTags :tags="profile.langTags" :max="5" show-empty size="xs" />
           </div>
         </div>
       </div>
       <div class="hero-side">
         <div class="hero-rating">
           <strong>{{ averageRating }}</strong>
-          <el-rate :model-value="Number(averageRating) || 0" disabled size="small" />
-          <span>共 {{ reviews.length }} 条评价</span>
+          <el-rate :model-value="Number(averageRating) || 0" disabled size="small" :aria-label="t('profile.ratingAria')" />
+          <span>{{ t('profile.reviewsCount', { n: reviews.length }) }}</span>
         </div>
-        <el-button type="primary" class="btn-sticker btn-sticker--sm" @click="router.push('/my-tasks')">
-          <el-icon><Tickets /></el-icon> 查看我的任务
+        <el-button type="primary" class="btn-sticker btn-sticker--sm" :aria-label="t('profile.viewMyTasksAria')" @click="router.push('/my-tasks')">
+          <el-icon aria-hidden="true"><Tickets /></el-icon> {{ t('profile.viewMyTasks') }}
         </el-button>
       </div>
     </section>
 
-    <section class="stats-grid">
+    <section class="stats-grid" :aria-label="t('profile.statsAria')">
       <StatisticCard
         v-for="item in stats"
         :key="item.label"
@@ -223,24 +270,24 @@ onMounted(async () => {
 
     <div class="profile-layout">
       <div class="left-column">
-        <section class="panel">
+        <section class="panel" aria-labelledby="profile-basic-title">
           <div class="panel-head">
-            <h3><el-icon><User /></el-icon> 基本资料</h3>
-            <span>完整资料有助于提升匹配成功率</span>
+            <h3 id="profile-basic-title"><el-icon aria-hidden="true"><User /></el-icon> {{ t('profile.basicTitle') }}</h3>
+            <span>{{ t('profile.basicHint') }}</span>
           </div>
-          <el-form label-position="top" class="profile-form">
+          <el-form label-position="top" class="profile-form" :aria-label="t('profile.formAria')">
             <div class="form-row">
-              <el-form-item label="昵称">
-                <el-input v-model="profile.nickname" :disabled="!editing" :prefix-icon="User" />
+              <el-form-item :label="t('profile.nicknameLabel')">
+                <el-input v-model="profile.nickname" :disabled="!editing" :prefix-icon="User" :aria-label="t('profile.nicknameLabel')" />
               </el-form-item>
-              <el-form-item label="联系手机">
-                <el-input v-model="profile.phone" :disabled="!editing" />
+              <el-form-item :label="t('profile.phoneLabel')">
+                <el-input v-model="profile.phone" :disabled="!editing" :aria-label="t('profile.phoneLabel')" autocomplete="tel" />
               </el-form-item>
             </div>
-            <el-form-item label="所在社区">
-              <el-input v-model="profile.community" :disabled="!editing" :prefix-icon="Location" />
+            <el-form-item :label="t('profile.communityLabel')">
+              <el-input v-model="profile.community" :disabled="!editing" :prefix-icon="Location" :aria-label="t('profile.communityLabel')" />
             </el-form-item>
-            <el-form-item label="技能标签（回车添加）">
+            <el-form-item :label="t('profile.skillsLabel')">
               <el-select
                 v-model="profile.skills"
                 multiple
@@ -249,38 +296,44 @@ onMounted(async () => {
                 default-first-option
                 :disabled="!editing"
                 class="full"
-                placeholder="例如：代取快递、电脑维修"
+                :aria-label="t('profile.skillsLabel')"
+                :placeholder="t('profile.skillsPlaceholder')"
               >
-                <el-option label="代取快递" value="代取快递" />
-                <el-option label="搬运" value="搬运" />
-                <el-option label="电脑维修" value="电脑维修" />
-                <el-option label="陪伴聊天" value="陪伴聊天" />
-                <el-option label="学习辅导" value="学习辅导" />
+                <el-option v-for="skill in skillPresets" :key="skill.value" :label="skill.label" :value="skill.value" />
               </el-select>
             </el-form-item>
-            <el-form-item label="个人简介">
-              <el-input v-model="profile.intro" type="textarea" :rows="3" maxlength="120" show-word-limit :disabled="!editing" />
+            <el-form-item :label="t('profile.langTagsLabel')">
+              <LangTagInput
+                v-model="profile.langTags"
+                input-id="profile-lang-tags"
+                :suggestions="langSuggestions"
+                :disabled="!editing"
+                :aria-label="t('profile.langTagsLabel')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('profile.introLabel')">
+              <el-input v-model="profile.intro" type="textarea" :rows="3" maxlength="120" show-word-limit :disabled="!editing" :aria-label="t('profile.introLabel')" />
             </el-form-item>
             <div v-if="editing" class="form-actions">
-              <el-button class="btn-sticker btn-sticker--paper btn-sticker--sm" @click="editing = false">取消</el-button>
-              <el-button type="primary" class="btn-sticker btn-sticker--sm" @click="saveProfile">保存资料</el-button>
+              <el-button class="btn-sticker btn-sticker--paper btn-sticker--sm" :aria-label="t('profile.cancelEditAria')" @click="editing = false">{{ t('common.cancel') }}</el-button>
+              <el-button type="primary" class="btn-sticker btn-sticker--sm" :aria-label="t('profile.saveAria')" @click="saveProfile">{{ t('profile.saveProfile') }}</el-button>
             </div>
           </el-form>
         </section>
 
-        <section class="panel">
+        <section class="panel" aria-labelledby="profile-history-title">
           <div class="panel-head">
-            <h3><el-icon><Tickets /></el-icon> 历史任务</h3>
-            <router-link to="/my-tasks" class="panel-link">查看全部</router-link>
+            <h3 id="profile-history-title"><el-icon aria-hidden="true"><Tickets /></el-icon> {{ t('profile.historyTitle') }}</h3>
+            <router-link to="/my-tasks" class="panel-link" :aria-label="t('profile.viewAllAria')">{{ t('profile.viewAll') }}</router-link>
           </div>
           <div v-if="myRows.length" class="history-list">
             <div v-for="row in myRows" :key="row.task.id" class="history-item">
               <div class="history-main">
                 <strong>{{ row.task.title }}</strong>
-                <span>{{ row.role }} · {{ row.task.category }} · {{ row.task.createdAt }}</span>
+                <span>{{ row.role }} · {{ enumLabel(row.task.category, 'category') }} · {{ row.task.createdAt }}</span>
               </div>
               <div class="history-right">
-                <span class="history-amount">¥{{ row.task.reward }}</span>
+                <span class="history-amount"><span class="sr-only">{{ t('profile.amountSr') }}</span>{{ formatMoney(row.task.reward) }}</span>
                 <StatusTag :status="row.task.status" />
               </div>
             </div>
@@ -288,26 +341,26 @@ onMounted(async () => {
           <EmptyState
             v-else
             size="sm"
-            title="还没有历史任务"
-            description="去悬赏大厅接一个任务，完成后会记录在这里。"
+            :title="t('profile.noHistoryTitle')"
+            :description="t('profile.noHistoryDesc')"
             :icon="Tickets"
           >
-            <el-button size="small" type="primary" class="btn-sticker btn-sticker--sm" @click="router.push('/tasks')">去接任务</el-button>
+            <el-button size="small" type="primary" class="btn-sticker btn-sticker--sm" :aria-label="t('profile.goAcceptAria')" @click="router.push('/tasks')">{{ t('profile.goAccept') }}</el-button>
           </EmptyState>
         </section>
 
-        <section class="panel">
+        <section class="panel" aria-labelledby="profile-review-title">
           <div class="panel-head">
-            <h3><el-icon><Star /></el-icon> 用户评价</h3>
-            <span>来自互助对象的真实评价（读取 user_evaluation 表）</span>
+            <h3 id="profile-review-title"><el-icon aria-hidden="true"><Star /></el-icon> {{ t('profile.reviewTitle') }}</h3>
+            <span>{{ t('profile.reviewHint') }}</span>
           </div>
           <div class="review-list">
             <div v-for="item in reviews" :key="item.id" class="review-item">
-              <el-avatar :size="34" class="avatar-soft">{{ item.avatar }}</el-avatar>
+              <el-avatar :size="34" class="avatar-soft" aria-hidden="true">{{ item.avatar }}</el-avatar>
               <div class="review-main">
                 <div class="review-top">
-                  <strong>{{ item.reviewer }}</strong>
-                  <el-rate :model-value="item.rating" disabled size="small" />
+                  <strong>{{ localizePerson(item.reviewer) }}</strong>
+                  <el-rate :model-value="item.rating" disabled size="small" :aria-label="t('profile.reviewAria', { name: localizePerson(item.reviewer) })" />
                   <time>{{ item.date }}</time>
                 </div>
                 <p>{{ item.content }}</p>
@@ -318,51 +371,49 @@ onMounted(async () => {
         </section>
       </div>
 
-      <aside class="side-column">
-        <section class="panel">
+      <aside class="side-column" :aria-label="t('profile.sideAria')">
+        <section class="panel" aria-labelledby="profile-setting-title">
           <div class="panel-head">
-            <h3><el-icon><Bell /></el-icon> 偏好设置</h3>
+            <h3 id="profile-setting-title"><el-icon aria-hidden="true"><Bell /></el-icon> {{ t('profile.settingTitle') }}</h3>
           </div>
           <div class="setting-item">
             <div>
-              <strong>消息提醒</strong>
-              <span>有新消息或任务进度时提醒我</span>
+              <strong>{{ t('profile.setNotify') }}</strong>
+              <span>{{ t('profile.setNotifyDesc') }}</span>
             </div>
-            <el-switch v-model="settings.messageNotify" />
+            <el-switch v-model="settings.messageNotify" :aria-label="t('profile.setNotifyAria')" />
           </div>
           <div class="setting-item">
             <div>
-              <strong>位置共享</strong>
-              <span>允许按社区范围推荐附近任务</span>
+              <strong>{{ t('profile.setLocation') }}</strong>
+              <span>{{ t('profile.setLocationDesc') }}</span>
             </div>
-            <el-switch v-model="settings.locationShare" />
+            <el-switch v-model="settings.locationShare" :aria-label="t('profile.setLocationAria')" />
           </div>
           <div class="setting-item">
             <div>
-              <strong>公开个人主页</strong>
-              <span>允许互助伙伴查看技能标签</span>
+              <strong>{{ t('profile.setPublic') }}</strong>
+              <span>{{ t('profile.setPublicDesc') }}</span>
             </div>
-            <el-switch v-model="settings.publicProfile" />
+            <el-switch v-model="settings.publicProfile" :aria-label="t('profile.setPublicAria')" />
           </div>
         </section>
 
-        <section class="panel">
+        <section class="panel" aria-labelledby="profile-safety-title">
           <div class="panel-head">
-            <h3><el-icon><Lock /></el-icon> 安全提示</h3>
+            <h3 id="profile-safety-title"><el-icon aria-hidden="true"><Lock /></el-icon> {{ t('profile.safetyTitle') }}</h3>
           </div>
           <ul class="safety-list">
-            <li>线下见面建议选择公共场所，并告知家人行程。</li>
-            <li>不要提前向对方转账，费用建议当面结算。</li>
-            <li>本平台为课程演示项目，账号与业务数据保存在本地 MySQL 数据库。</li>
+            <li v-for="tip in (tList<string>('profile.safetyItems'))" :key="tip">{{ tip }}</li>
           </ul>
         </section>
 
-        <section class="panel credit-panel">
+        <section class="panel credit-panel" aria-labelledby="profile-credit-title">
           <div class="panel-head">
-            <h3><el-icon><Medal /></el-icon> 信用等级</h3>
+            <h3 id="profile-credit-title"><el-icon aria-hidden="true"><Medal /></el-icon> {{ t('profile.creditTitle') }}</h3>
           </div>
           <div class="credit-level">{{ creditGrade }}</div>
-          <p>已完成 {{ profile.helpedCount }} 次互助、收到 {{ reviews.length }} 条评价，综合评分 {{ averageRating }} 分，当前信用等级 {{ creditGrade }}{{ creditGrade === 'A' ? '，可优先获得高悬赏任务推荐' : '，继续完成互助可提升等级' }}。</p>
+          <p>{{ creditDesc }}</p>
         </section>
       </aside>
     </div>
@@ -390,6 +441,8 @@ onMounted(async () => {
 .role-tag { color: var(--color-primary-dark); background: var(--color-primary-soft); border-color: transparent; }
 .hero-meta { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 10px; color: var(--color-text-muted); font-size: var(--text-xs); }
 .hero-meta span { display: flex; align-items: center; gap: 5px; }
+.hero-langs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; min-width: 0; }
+.hero-langs-label { color: var(--color-text-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .hero-skills { display: flex; flex-wrap: wrap; gap: 6px; }
 .hero-side { display: grid; gap: 10px; justify-items: end; }
 .hero-rating { display: flex; align-items: center; gap: 8px; }
@@ -404,8 +457,8 @@ onMounted(async () => {
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .panel-head h3 { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--color-text-primary); font-family: var(--font-slogan); font-size: var(--text-lg); font-weight: 900; }
 .panel-head h3 .el-icon { color: var(--color-primary); }
-.panel-head span { color: var(--color-text-placeholder); font-size: 10px; }
-.panel-link { color: var(--color-primary); font-size: var(--text-xs); }
+.panel-head span { color: var(--color-text-muted); font-size: 11px; }
+.panel-link { color: var(--color-primary-dark); font-size: var(--text-xs); font-weight: 700; }
 
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .full { width: 100%; }
@@ -431,7 +484,7 @@ onMounted(async () => {
   background: var(--color-bg-subtle);
 }
 .history-main strong { display: block; color: var(--color-text-primary); font-size: var(--text-xs); font-weight: var(--weight-medium); }
-.history-main span { color: var(--color-text-placeholder); font-size: 10px; }
+.history-main span { color: var(--color-text-placeholder); font-size: 11px; }
 .history-right { display: flex; align-items: center; gap: 10px; }
 .history-amount { color: var(--color-primary-dark); font-family: var(--font-data); font-size: var(--text-sm); font-weight: 800; }
 
@@ -441,9 +494,9 @@ onMounted(async () => {
 .review-main { min-width: 0; }
 .review-top { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 .review-top strong { color: var(--color-text-primary); font-size: var(--text-xs); }
-.review-top time { margin-left: auto; color: var(--color-text-placeholder); font-size: 9px; }
+.review-top time { margin-left: auto; color: var(--color-text-placeholder); font-size: 11px; }
 .review-main p { margin: 6px 0 5px; color: var(--color-text-secondary); font-size: var(--text-xs); line-height: 1.75; }
-.review-task { color: var(--color-text-placeholder); font-size: 9px; }
+.review-task { color: var(--color-text-placeholder); font-size: 11px; }
 
 .setting-item {
   display: flex;
@@ -455,7 +508,7 @@ onMounted(async () => {
 }
 .setting-item:last-child { border-bottom: 0; }
 .setting-item strong { display: block; color: var(--color-text-primary); font-size: var(--text-xs); }
-.setting-item span { display: block; margin-top: 4px; color: var(--color-text-muted); font-size: 10px; }
+.setting-item span { display: block; margin-top: 4px; color: var(--color-text-muted); font-size: 11px; }
 
 .safety-list { display: grid; gap: 8px; margin: 0; padding-left: 15px; color: var(--color-text-secondary); font-size: var(--text-xs); line-height: 1.75; }
 
@@ -476,7 +529,7 @@ onMounted(async () => {
   box-shadow: 3px 3px 0 #2a1b12;
   transform: rotate(-3deg);
 }
-.credit-panel p { margin: 0; color: var(--color-text-muted); font-size: 10px; line-height: 1.8; }
+.credit-panel p { margin: 0; color: var(--color-text-muted); font-size: 11px; line-height: 1.8; }
 
 @media (max-width: 1180px) {
   .stats-grid { grid-template-columns: repeat(2, 1fr); }

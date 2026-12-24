@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { WarningFilled } from '@element-plus/icons-vue'
+import { useI18n } from 'vue-i18n'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -10,10 +12,10 @@ const props = withDefaults(defineProps<{
   type?: 'warning' | 'danger' | 'info'
   loading?: boolean
 }>(), {
-  title: '操作确认',
+  title: '',
   message: '',
-  confirmText: '确认',
-  cancelText: '取消',
+  confirmText: '',
+  cancelText: '',
   type: 'warning',
   loading: false
 })
@@ -23,6 +25,12 @@ const emit = defineEmits<{
   confirm: []
   cancel: []
 }>()
+
+const { t } = useI18n()
+
+const dialogTitle = computed(() => props.title || t('common.confirmTitle'))
+const confirmLabel = computed(() => props.confirmText || t('common.ok'))
+const cancelLabel = computed(() => props.cancelText || t('common.cancel'))
 
 function close() {
   emit('update:modelValue', false)
@@ -44,27 +52,31 @@ function handleConfirm() {
     width="420px"
     align-center
     class="confirm-dialog collage-dialog"
+    :title="dialogTitle"
     :show-close="false"
     @update:model-value="(value: boolean) => emit('update:modelValue', value)"
   >
     <div class="confirm-body">
-      <span class="confirm-icon" :class="`is-${type}`">
+      <span class="confirm-icon" :class="`is-${type}`" aria-hidden="true">
         <el-icon :size="22"><WarningFilled /></el-icon>
       </span>
       <div class="confirm-copy">
-        <h3>{{ title }}</h3>
+        <h3>{{ dialogTitle }}</h3>
         <p v-if="message">{{ message }}</p>
         <slot />
+        <p class="sr-only" role="status" aria-live="polite">{{ loading ? t('common.processing') : '' }}</p>
       </div>
     </div>
     <template #footer>
       <div class="confirm-footer">
-        <el-button @click="handleCancel">{{ cancelText }}</el-button>
+        <el-button :aria-label="`${cancelLabel} - ${dialogTitle}`" @click="handleCancel">{{ cancelLabel }}</el-button>
         <el-button
           :type="type === 'info' ? 'primary' : (type === 'danger' ? 'danger' : 'primary')"
           :loading="loading"
+          :aria-busy="loading"
+          :aria-label="`${confirmLabel} - ${dialogTitle}`"
           @click="handleConfirm"
-        >{{ confirmText }}</el-button>
+        >{{ confirmLabel }}</el-button>
       </div>
     </template>
   </el-dialog>

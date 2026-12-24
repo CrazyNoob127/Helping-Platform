@@ -47,44 +47,44 @@ public class OrderController {
     @Operation(summary = "接受任务（生成订单）")
     @PostMapping("/accept")
     public Result<TaskOrder> accept(@RequestBody OrderRequest request) {
-        return Result.success("接单成功", orderService.accept(request));
+        return Result.success("order.accepted", orderService.accept(request));
     }
 
     @Operation(summary = "开始任务")
     @PostMapping("/{id}/start")
     public Result<TaskOrder> start(@PathVariable String id) {
-        return Result.success("任务已开始", orderService.start(id));
+        return Result.success("order.started", orderService.start(id));
     }
 
     @Operation(summary = "提交任务完成（等待委托方确认）")
     @PostMapping("/{id}/submit")
     public Result<TaskOrder> submit(@PathVariable String id) {
-        return Result.success("已提交，等待委托方确认", orderService.submit(id));
+        return Result.success("order.submitted", orderService.submit(id));
     }
 
     @Operation(summary = "委托方确认完成")
     @PostMapping("/{id}/confirm")
     public Result<TaskOrder> confirm(@PathVariable String id) {
-        return Result.success("订单已完成", orderService.confirm(id));
+        return Result.success("order.orderCompleted", orderService.confirm(id));
     }
 
     @Operation(summary = "取消订单")
     @PostMapping("/{id}/cancel")
     public Result<TaskOrder> cancel(@PathVariable String id) {
-        return Result.success("订单已取消", orderService.cancel(id));
+        return Result.success("order.cancelled", orderService.cancel(id));
     }
 
     @Operation(summary = "按任务提交完成（当前用户）")
     @PostMapping("/task/{taskId}/submit")
     public Result<TaskOrder> submitByTask(@PathVariable String taskId) {
         TaskOrder order = orderService.findByTask(taskId, CurrentUser.get());
-        return Result.success("已提交，等待委托方确认", orderService.submit(order.getId()));
+        return Result.success("order.submitted", orderService.submit(order.getId()));
     }
 
     @Operation(summary = "按任务放弃任务（当前用户）")
     @PostMapping("/task/{taskId}/cancel")
     public Result<TaskOrder> cancelByTask(@PathVariable String taskId) {
         TaskOrder order = orderService.findByTask(taskId, CurrentUser.get());
-        return Result.success("已放弃该任务", orderService.cancel(order.getId()));
+        return Result.success("order.abandoned", orderService.cancel(order.getId()));
     }
 }

@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { tList } from '@/i18n'
 import { Aim, Check, ArrowRight } from '@element-plus/icons-vue'
 
 const router = useRouter()
+const { t } = useI18n()
 
 defineProps<{ inline?: boolean }>()
 
@@ -15,14 +18,32 @@ const found = ref(0)
 const stopped = ref(false)
 const reducedMotion = ref(false)
 
-if (typeof window !== 'undefined' && window.matchMedia) {
-  reducedMotion.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+let motionQuery: MediaQueryList | undefined
+
+function syncMotionPreference() {
+  reducedMotion.value = motionQuery?.matches ?? false
+  // 匹配过程中用户开启“减少动态效果”：立即停掉纸条飘动
+  if (reducedMotion.value) slips.value = []
 }
+
+onMounted(() => {
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    reducedMotion.value = motionQuery.matches
+    motionQuery.addEventListener('change', syncMotionPreference)
+  }
+})
+
+onBeforeUnmount(() => {
+  motionQuery?.removeEventListener('change', syncMotionPreference)
+  clearTimers()
+})
 
 interface Slip {
   id: number
   label: string
   dist: string
+  lang?: string
   urgent?: boolean
   sx: number
   sy: number
@@ -36,22 +57,40 @@ const slips = ref<Slip[]>([])
 let timer: number | undefined
 let spawner: number | undefined
 let uid = 0
+let midpointAnnounced = false
 
-const POOL: Array<{ label: string; dist: string; urgent?: boolean }> = [
-  { label: '代取快递', dist: '120m' },
-  { label: '修水龙头', dist: '80m', urgent: true },
-  { label: '代遛狗', dist: '260m' },
-  { label: '代取药', dist: '150m' },
-  { label: '帮忙搬家', dist: '340m' },
-  { label: '取文件', dist: '210m' },
-  { label: '代买早餐', dist: '95m' },
-  { label: '电脑维修', dist: '180m' },
-  { label: '陪诊取药', dist: '300m' }
-]
+interface PoolItem {
+  label: string
+  dist: string
+  /** 沟通语言短标签：仅用于纸条装饰展示，已控制长度 */
+  lang: string
+  urgent?: boolean
+}
+
+/** 纸条文案随语言切换；英文刻意用短词，避免动画中溢出纸条 */
+const pool = computed(() => tList<PoolItem>('matchCore.pool'))
+
+/** 飘动纸条的等价文本信息（供读屏与不支持动画的场景读取） */
+const slipSamples = computed(() => pool.value.slice(0, 4))
+/** 雷达节点 / 距离圈的等价文本信息 */
+const radarNodes = computed(() => tList<string>('matchCore.radarNodes'))
+
+/* ---------------- 无障碍播报：只存 key + 参数，语言切换后自动重新翻译 ---------------- */
+const announceState = reactive<{ key: string; params: Record<string, unknown> }>({ key: '', params: {} })
+const announcement = computed(() => (announceState.key ? t(announceState.key, announceState.params) : ''))
+
+async function say(key: string, params: Record<string, unknown> = {}) {
+  announceState.key = ''
+  announceState.params = {}
+  await nextTick()
+  announceState.key = key
+  announceState.params = params
+}
 
 function spawnSlip() {
   if (reducedMotion.value) return
-  const item = POOL[Math.floor(Math.random() * POOL.length)]
+  const list = pool.value
+  const item = list[Math.floor(Math.random() * list.length)]
   const angle = Math.random() * Math.PI * 2
   const radius = Math.min(232, window.innerWidth * 0.3)
   slips.value.push({
@@ -90,6 +129,8 @@ function start() {
   seconds.value = 0
   found.value = 6
   slips.value = []
+  midpointAnnounced = false
+  say('matchCore.announceStart')
 
   if (!reducedMotion.value) {
     for (let i = 0; i < 6; i += 1) spawnSlip()
@@ -99,6 +140,10 @@ function start() {
   timer = window.setInterval(() => {
     seconds.value += 1
     found.value = Math.min(12, 6 + Math.floor(seconds.value * 1.6))
+    if (seconds.value === 3 && !midpointAnnounced) {
+      midpointAnnounced = true
+      say('matchCore.announceMidpoint', { n: found.value })
+    }
     if (seconds.value >= 5) finish()
   }, 1000)
 }
@@ -109,6 +154,7 @@ function stop() {
   phase.value = 'done'
   found.value = Math.max(found.value, 6)
   slips.value = []
+  say('matchCore.announceStop', { n: found.value })
 }
 
 function finish() {
@@ -117,6 +163,7 @@ function finish() {
   phase.value = 'done'
   found.value = 12
   slips.value = []
+  say('matchCore.announceFinish')
 }
 
 function restart() {
@@ -126,28 +173,38 @@ function restart() {
   found.value = 0
   stopped.value = false
   slips.value = []
+  say('matchCore.announceReset')
 }
 
 function viewResults() {
   router.push('/matching')
 }
 
-onBeforeUnmount(clearTimers)
-
 const timeText = computed(() => `00:${String(seconds.value).padStart(2, '0')}`)
 
 const hintText = computed(() => {
-  if (phase.value === 'matching') return `已发现附近 ${found.value} 位可响应邻居…`
+  if (phase.value === 'matching') return t('matchCore.hintMatching', { n: found.value })
   if (phase.value === 'done') {
-    return stopped.value ? `已停止 · 已发现 ${found.value} 位附近邻居` : '匹配完成 · 80m 内有邻居可响应'
+    return stopped.value ? t('matchCore.hintStopped', { n: found.value }) : t('matchCore.hintDone')
   }
-  return '根据任务地点匹配最近邻居'
+  return t('matchCore.hintIdle')
+})
+
+/** 按钮的可访问名称：随阶段变化但保持稳定，避免读屏被计时逐秒触发 */
+const matchButtonLabel = computed(() => {
+  if (phase.value === 'matching') return t('matchCore.btnStopAria')
+  if (phase.value === 'done') {
+    return stopped.value ? t('matchCore.btnRestartAriaStopped') : t('matchCore.btnRestartAriaDone')
+  }
+  return t('matchCore.btnStartAria')
 })
 </script>
 
 <template>
-  <section class="match-core" :class="{ inline }" aria-label="一键智能匹配">
-    <!-- 背景雷达装饰 -->
+  <section class="match-core" :class="{ inline }" aria-labelledby="match-core-title">
+    <h2 id="match-core-title" class="sr-only">{{ t('matchCore.title') }}</h2>
+
+    <!-- 背景雷达装饰（纯装饰，读屏使用下方等价列表） -->
     <div class="radar-deco" aria-hidden="true">
       <span class="ring ring-1"></span>
       <span class="ring ring-2"></span>
@@ -158,7 +215,7 @@ const hintText = computed(() => {
       <span class="corner-tag tag-4">1km</span>
     </div>
 
-    <!-- 汇聚任务纸条层 -->
+    <!-- 汇聚任务纸条层（纯装饰动效，等价信息见下方 sr-only 列表） -->
     <div class="slip-layer" aria-hidden="true">
       <span
         v-for="slip in slips"
@@ -177,8 +234,22 @@ const hintText = computed(() => {
       >
         <i class="slip-dot"></i>
         {{ slip.label }} · {{ slip.dist }}
-        <em v-if="slip.urgent">紧急</em>
+        <em v-if="slip.urgent">{{ t('matchCore.urgentTag') }}</em>
+        <i v-if="slip.lang" class="slip-lang">{{ slip.lang }}</i>
       </span>
+    </div>
+
+    <!-- 雷达与纸条的文本等价信息 -->
+    <div class="sr-only">
+      <p>
+        {{ t('matchCore.radarInfoPrefix') }}<span v-for="(node, index) in radarNodes" :key="node">{{ node }}<template v-if="index < radarNodes.length - 1">{{ t('common.listSep') }}</template></span>
+      </p>
+      <p>{{ t('matchCore.slipExplain') }}</p>
+      <ul>
+        <li v-for="item in slipSamples" :key="item.label">
+          {{ t('matchCore.slipItem', { label: item.label, dist: item.dist, lang: item.lang }) }}{{ item.urgent ? t('matchCore.slipUrgent') : '' }}
+        </li>
+      </ul>
     </div>
 
     <div class="match-center">
@@ -186,39 +257,40 @@ const hintText = computed(() => {
         type="button"
         class="match-btn"
         :class="{ matching: phase === 'matching', done: phase === 'done' }"
-        :aria-pressed="phase === 'matching'"
-        :aria-label="phase === 'matching' ? '停止匹配' : '一键智能匹配'"
+        :aria-label="matchButtonLabel"
         @click="phase === 'matching' ? stop() : start()"
       >
-        <span class="btn-ring"></span>
+        <span class="btn-ring" aria-hidden="true"></span>
         <span class="btn-inner">
           <template v-if="phase === 'matching'">
-            <span class="timer">{{ timeText }}</span>
-            <span class="btn-label">匹配中</span>
+            <span class="timer" aria-hidden="true">{{ timeText }}</span>
+            <span class="btn-label">{{ t('matchCore.labelMatching') }}</span>
           </template>
           <template v-else-if="phase === 'done'">
-            <el-icon class="btn-icon"><Check /></el-icon>
-            <span class="btn-label">匹配完成</span>
+            <span class="btn-icon-wrap" aria-hidden="true"><el-icon class="btn-icon"><Check /></el-icon></span>
+            <span class="btn-label">{{ t('matchCore.labelDone') }}</span>
           </template>
           <template v-else>
-            <el-icon class="btn-icon"><Aim /></el-icon>
-            <span class="btn-label">一键智能匹配</span>
+            <span class="btn-icon-wrap" aria-hidden="true"><el-icon class="btn-icon"><Aim /></el-icon></span>
+            <span class="btn-label">{{ t('matchCore.labelIdle') }}</span>
           </template>
         </span>
       </button>
 
-      <p class="match-hint" :class="phase" role="status" aria-live="polite">{{ hintText }}</p>
+      <!-- 视觉提示随秒刷新，但不做 live 播报；播报由下方独立的 status 区域承担 -->
+      <p class="match-hint" :class="phase">{{ hintText }}</p>
+      <p class="sr-only" role="status" aria-live="polite">{{ announcement }}</p>
 
       <div class="match-actions">
         <button v-if="phase === 'matching'" type="button" class="stop-btn" @click="stop">
-          停止匹配
+          {{ t('matchCore.stop') }}
         </button>
         <template v-else-if="phase === 'done'">
           <button type="button" class="result-btn btn-sticker btn-sticker--sm" @click="viewResults">
-            查看匹配结果
-            <el-icon><ArrowRight /></el-icon>
+            {{ t('matchCore.viewResults') }}
+            <el-icon aria-hidden="true"><ArrowRight /></el-icon>
           </button>
-          <button type="button" class="again-btn" @click="restart">再匹配一次</button>
+          <button type="button" class="again-btn" @click="restart">{{ t('matchCore.again') }}</button>
         </template>
       </div>
     </div>
@@ -226,6 +298,16 @@ const hintText = computed(() => {
 </template>
 
 <style scoped lang="scss">
+/* 英文纸条更长：略微压缩字距，保证纸条宽度内不折行 */
+html[lang='en-US'] .task-slip {
+  letter-spacing: 0;
+  font-size: 11px;
+}
+
+html[lang='en-US'] .match-hint {
+  letter-spacing: 0;
+}
+
 .match-core {
   position: relative;
   overflow: hidden;
@@ -264,11 +346,11 @@ const hintText = computed(() => {
 .ring {
   position: absolute;
   border-radius: 50%;
-  border: 1.5px dashed rgba(184, 74, 57, 0.26);
+  border: 1.5px dashed rgba(168, 60, 44, 0.34);
 }
 .ring-1 { width: 248px; height: 248px; }
 .ring-2 { width: 372px; height: 372px; }
-.ring-3 { width: 496px; height: 496px; border-color: rgba(111, 125, 78, 0.22); }
+.ring-3 { width: 496px; height: 496px; border-color: rgba(95, 108, 64, 0.32); }
 .corner-tag {
   position: absolute;
   font-family: var(--font-data);
@@ -282,8 +364,8 @@ const hintText = computed(() => {
   box-shadow: 1.5px 1.5px 0 rgba(42, 27, 18, 0.8);
 }
 .tag-1 { top: 18px; left: 26px; }
-.tag-2 { top: 26px; right: 32px; color: #55633a; }
-.tag-3 { bottom: 20px; left: 36px; color: #55633a; }
+.tag-2 { top: 26px; right: 32px; color: #52603a; }
+.tag-3 { bottom: 20px; left: 36px; color: #52603a; }
 .tag-4 { bottom: 26px; right: 28px; }
 
 /* 汇聚纸条 */
@@ -320,16 +402,36 @@ const hintText = computed(() => {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #d45832;
-  box-shadow: 0 0 0 3px rgba(212, 88, 50, 0.18);
+  background: #c0492a;
+  box-shadow: 0 0 0 3px rgba(192, 73, 42, 0.18);
   flex: none;
 }
-.task-slip em {
+/* 纸条语言标签：贴角小票根，限宽省略，避免飘动动画中撑破纸条 */
+.slip-lang {
+  position: absolute;
+  top: -10px;
+  right: -6px;
+  max-width: 66px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 5px;
+  border: 1.2px solid #6b4a18;
+  border-radius: 4px 6px 5px 7px / 6px 4px 7px 5px;
+  color: #6f4a12;
+  background: #f6e3ad;
+  box-shadow: 1px 1px 0 rgba(42, 27, 18, 0.16);
   font-style: normal;
   font-size: 9px;
   font-weight: 800;
+  line-height: 1.6;
+}
+.task-slip em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
   color: #fff8ec;
-  background: #b84a39;
+  background: #a83c2c;
   border-radius: 4px;
   padding: 0 5px;
   margin-left: auto;
@@ -357,8 +459,8 @@ const hintText = computed(() => {
   height: 168px;
   border-radius: 50%;
   border: 3px solid #2a1b12;
-  background: radial-gradient(circle at 32% 28%, #e8794a, #d45832 58%, #b8432a);
-  box-shadow: 6px 6px 0 #2a1b12, 0 14px 30px rgba(184, 67, 42, 0.35);
+  background: radial-gradient(circle at 32% 28%, #d4653c, #c0492a 58%, #a8441f);
+  box-shadow: 6px 6px 0 #2a1b12, 0 14px 30px rgba(168, 67, 42, 0.35);
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -366,13 +468,18 @@ const hintText = computed(() => {
 }
 .match-btn:hover {
   transform: rotate(0deg) translateY(-2px) scale(1.02);
-  box-shadow: 8px 8px 0 #2a1b12, 0 16px 34px rgba(184, 67, 42, 0.4);
+  box-shadow: 8px 8px 0 #2a1b12, 0 16px 34px rgba(168, 67, 42, 0.4);
 }
 .match-btn:active {
   transform: translateY(2px) scale(0.98);
   box-shadow: 3px 3px 0 #2a1b12;
 }
-.match-btn:focus-visible { outline: 3px solid #e8a838; outline-offset: 4px; }
+/* 焦点环：深色底用亮黄外环 + 深墨内描边，任何背景下都可见 */
+.match-btn:focus-visible {
+  outline: 3px solid #ffd76a;
+  outline-offset: 5px;
+  box-shadow: 0 0 0 3px #2a1b12, 6px 6px 0 #2a1b12;
+}
 .btn-inner {
   display: flex;
   flex-direction: column;
@@ -380,6 +487,7 @@ const hintText = computed(() => {
   gap: 5px;
   color: #fff8ec;
 }
+.btn-icon-wrap { display: inline-flex; }
 .btn-icon { font-size: 30px; }
 .btn-label {
   font-family: var(--font-slogan);
@@ -399,13 +507,13 @@ const hintText = computed(() => {
   position: absolute;
   inset: -10px;
   border-radius: 50%;
-  border: 2px dashed rgba(212, 88, 50, 0.55);
+  border: 2px dashed rgba(168, 60, 44, 0.55);
   animation: spin 9s linear infinite;
   pointer-events: none;
 }
 .match-btn.matching .btn-ring {
   inset: -16px;
-  border-color: rgba(184, 74, 57, 0.7);
+  border-color: rgba(168, 60, 44, 0.7);
   animation-duration: 3.2s;
 }
 .match-btn.matching { animation: btnPulse 1.6s ease-in-out infinite; }
@@ -414,14 +522,14 @@ const hintText = computed(() => {
   position: absolute;
   inset: -26px;
   border-radius: 50%;
-  border: 2px solid rgba(212, 88, 50, 0.35);
+  border: 2px solid rgba(168, 60, 44, 0.35);
   animation: expand 1.8s ease-out infinite;
   pointer-events: none;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes btnPulse {
-  0%, 100% { box-shadow: 6px 6px 0 #2a1b12, 0 0 0 0 rgba(212, 88, 50, 0.45); }
-  50% { box-shadow: 6px 6px 0 #2a1b12, 0 0 0 18px rgba(212, 88, 50, 0); }
+  0%, 100% { box-shadow: 6px 6px 0 #2a1b12, 0 0 0 0 rgba(168, 60, 44, 0.45); }
+  50% { box-shadow: 6px 6px 0 #2a1b12, 0 0 0 18px rgba(168, 60, 44, 0); }
 }
 @keyframes expand {
   0% { transform: scale(0.85); opacity: 0.8; }
@@ -437,10 +545,10 @@ const hintText = computed(() => {
   text-align: center;
 }
 .match-hint.matching { color: #b8432a; font-weight: 700; }
-.match-hint.done { color: #55633a; font-weight: 800; }
+.match-hint.done { color: #4b5730; font-weight: 800; }
 
 .match-actions {
-  min-height: 34px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -451,6 +559,7 @@ const hintText = computed(() => {
   color: #b8432a;
   font-weight: 800;
   font-size: 12px;
+  min-height: var(--tap-min);
   padding: 6px 16px;
   border-radius: 9px;
   box-shadow: 2px 2px 0 #2a1b12;
@@ -461,8 +570,10 @@ const hintText = computed(() => {
 .again-btn {
   border: 0;
   background: transparent;
-  color: #6b4f3a;
+  color: #5b3d1c;
   font-size: 12px;
+  min-height: var(--tap-min);
+  padding: 0 6px;
   text-decoration: underline;
   cursor: pointer;
 }
@@ -475,10 +586,12 @@ const hintText = computed(() => {
   .task-slip { width: 132px; margin-left: -66px; }
 }
 
+/* 尊重减少动态效果：关闭旋转/脉冲/飘动，仅保留静态展示 */
 @media (prefers-reduced-motion: reduce) {
   .btn-ring,
   .match-btn.matching,
   .match-btn.matching::after { animation: none; }
   .task-slip { display: none; }
+  .match-btn { transition: none; }
 }
 </style>

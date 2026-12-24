@@ -8,7 +8,15 @@ export interface Helper {
   rating: number
   helpedCount: number
   responseTime: string
+  /** 响应分钟数：存在时前端按当前语言格式化，responseTime 仅作为兜底原文 */
+  responseMinutes?: number
   intro: string
+  /** 沟通语言标签（用户自由填写，原文展示）；本地演示匹配时用于宽松匹配 */
+  langTags?: string[]
+  /** 是否命中本次沟通语言条件（后端 / 本地降级匹配计算） */
+  langMatched?: boolean
+  /** 语言匹配说明（命中时展示，随语言切换刷新） */
+  langNote?: string
 }
 
 export const helpers: Helper[] = [

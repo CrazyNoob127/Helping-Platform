@@ -1,5 +1,8 @@
 server:
-  port: 8080
+  # 端口变更：原 8080 已被其他服务（CustomerServiceBackendApplication）占用，
+  # 现改为 8081；如 8081 仍冲突，可启动时覆盖：--server.port=8090
+  # 也可通过环境变量 SERVER_PORT 指定，避免改配置文件
+  port: ${SERVER_PORT:8081}
   servlet:
     encoding:
       charset: UTF-8
@@ -27,6 +30,12 @@ mybatis-plus:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+
+# 跨域白名单：前端开发端口由 5173 换成 5174（Vite 代理同源转发时其实不触发 CORS，
+# 这里保留白名单是为了「前端直连后端」的调试场景，旧端口一并保留以便回滚）
+app:
+  cors:
+    allowed-origin-patterns: http://localhost:5174,http://127.0.0.1:5174,http://localhost:5173,http://127.0.0.1:5173
 
 logging:
   level:

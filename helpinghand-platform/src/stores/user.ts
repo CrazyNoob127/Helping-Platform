@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { logout as logoutApi } from '../api/auth'
+import { translate } from '../i18n'
 
 const STORAGE_KEY = 'dashou-user'
 
@@ -42,7 +43,7 @@ export const useUserStore = defineStore('user', () => {
   const avatar = ref(stored?.avatar ?? '')
   const isLoggedIn = ref(Boolean(stored?.account))
 
-  const displayName = computed(() => nickname.value || account.value || '演示用户')
+  const displayName = computed(() => nickname.value || account.value || translate('common.demoUser'))
   const avatarText = computed(() => (avatar.value || displayName.value).slice(0, 1).toUpperCase())
   const isAdmin = computed(() => role.value === 'admin')
 

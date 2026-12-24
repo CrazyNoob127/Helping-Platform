@@ -3,6 +3,7 @@ package com.helpinghand.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.helpinghand.common.BusinessException;
 import com.helpinghand.common.IdGenerator;
+import com.helpinghand.common.LangTags;
 import com.helpinghand.common.PageResult;
 import com.helpinghand.dto.TaskQuery;
 import com.helpinghand.entity.RewardTask;
@@ -64,6 +65,12 @@ public class TaskService {
         }
         wrapper.orderByDesc(RewardTask::getCreateTime);
         List<RewardTask> all = taskMapper.selectList(wrapper);
+        // 沟通语言筛选：自由文本，需要「包含任一 + 同义词」的宽松匹配，在内存中过滤后再分页（数据量小，行为可预测）
+        if (query.getLangTag() != null && !query.getLangTag().isBlank() && !LangTags.queryTerms(query.getLangTag()).isEmpty()) {
+            all = all.stream()
+                    .filter(task -> LangTags.anyMatches(LangTags.split(task.getLangTagsText()), query.getLangTag()))
+                    .collect(Collectors.toList());
+        }
         all.forEach(this::fillTags);
 
         int page = query.getPage() == null || query.getPage() < 1 ? 1 : query.getPage();
@@ -76,7 +83,7 @@ public class TaskService {
     public RewardTask detail(String id) {
         RewardTask task = taskMapper.selectById(id);
         if (task == null) {
-            throw new BusinessException(404, "任务不存在");
+            throw new BusinessException(404, "task.notFound");
         }
         fillTags(task);
         return task;
@@ -85,14 +92,14 @@ public class TaskService {
     @Transactional
     public RewardTask create(RewardTask payload, String userId) {
         if (payload.getTitle() == null || payload.getTitle().isBlank()) {
-            throw new BusinessException("请填写任务标题");
+            throw new BusinessException("task.titleRequired");
         }
         if (payload.getCategory() == null || payload.getCategory().isBlank()) {
-            throw new BusinessException("请选择任务分类");
+            throw new BusinessException("task.categoryRequired");
         }
         SysUser publisher = userMapper.selectById(userId);
         if (publisher == null) {
-            throw new BusinessException("请先登录后再发布悬赏");
+            throw new BusinessException("task.loginRequired");
         }
         RewardTask task = new RewardTask();
         task.setId(IdGenerator.taskId());
@@ -120,6 +127,8 @@ public class TaskService {
         task.setDescription(payload.getDescription());
         task.setTagsText(payload.getTags() == null || payload.getTags().isEmpty()
                 ? task.getCategory() : String.join(",", payload.getTags()));
+        // 沟通语言标签：用户自由填写，规范化校验后逗号分隔落库；未填写时存空串（返回空数组）
+        task.setLangTagsText(LangTags.join(LangTags.normalize(payload.getLangTags())));
         task.setStatus("招募中");
         LocalDateTime now = LocalDateTime.now();
         task.setCreatedAt(IdGenerator.minuteText(now));
@@ -137,7 +146,7 @@ public class TaskService {
     public RewardTask update(String id, RewardTask payload) {
         RewardTask existing = taskMapper.selectById(id);
         if (existing == null) {
-            throw new BusinessException(404, "任务不存在");
+            throw new BusinessException(404, "task.notFound");
         }
         if (payload.getTitle() != null && !payload.getTitle().isBlank()) {
             existing.setTitle(payload.getTitle().trim());
@@ -169,6 +178,9 @@ public class TaskService {
         if (payload.getTags() != null) {
             existing.setTagsText(String.join(",", payload.getTags()));
         }
+        if (payload.getLangTags() != null) {
+            existing.setLangTagsText(LangTags.join(LangTags.normalize(payload.getLangTags())));
+        }
         existing.setUpdateTime(LocalDateTime.now());
         taskMapper.updateById(existing);
         return detail(id);
@@ -178,13 +190,13 @@ public class TaskService {
     public void delete(String id) {
         RewardTask task = taskMapper.selectById(id);
         if (task == null) {
-            throw new BusinessException(404, "任务不存在");
+            throw new BusinessException(404, "task.notFound");
         }
         Long activeOrders = orderMapper.selectCount(new LambdaQueryWrapper<TaskOrder>()
                 .eq(TaskOrder::getTaskId, id)
                 .eq(TaskOrder::getStatus, "进行中"));
         if (activeOrders != null && activeOrders > 0) {
-            throw new BusinessException("该任务有进行中的订单，暂不能删除");
+            throw new BusinessException("task.hasActiveOrder");
         }
         taskMapper.deleteById(id);
         // 同步委托方的发布数，保证「用户管理 / 个人中心」与任务列表一致
@@ -239,9 +251,11 @@ public class TaskService {
     public void fillTags(RewardTask task) {
         if (task.getTagsText() == null || task.getTagsText().isBlank()) {
             task.setTags(new ArrayList<>());
-            return;
+        } else {
+            task.setTags(Arrays.stream(task.getTagsText().split(","))
+                    .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toList()));
         }
-        task.setTags(Arrays.stream(task.getTagsText().split(","))
-                .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toList()));
+        // 老数据没有 lang_tags 时返回空数组，不返回 null，前端统一显示「未指定」
+        task.setLangTags(LangTags.split(task.getLangTagsText()));
     }
 }

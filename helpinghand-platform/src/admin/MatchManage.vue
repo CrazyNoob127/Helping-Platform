@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { tList } from '@/i18n'
 import {
   Search, Refresh, Connection, User, CircleCheck, Loading,
   View, Promotion, Download, Star
@@ -15,9 +17,14 @@ import { fetchMatches, fetchConfig } from '../api/admin'
 import { runMatch } from '../api/match'
 import type { StatItem } from '../types/common'
 import { exportCsv } from '../utils/csv'
+import { enumLabel } from '../i18n/enums'
+import { localizePerson } from '../i18n/data'
 
+const { t } = useI18n()
+
+const ALL = '全部'
 const keyword = ref('')
-const resultFilter = ref('全部')
+const resultFilter = ref(ALL)
 const currentPage = ref(1)
 const pageSize = 7
 
@@ -26,7 +33,11 @@ const records = ref<AdminMatchRecord[]>([])
 const detailVisible = ref(false)
 const currentRecord = ref<AdminMatchRecord | null>(null)
 
-const results = ['全部', '已匹配', '匹配中', '已关闭']
+const resultValues = [ALL, '已匹配', '匹配中', '已关闭']
+const resultOptions = computed(() => resultValues.map((value) => ({
+  value,
+  label: value === ALL ? t('adminMatch.filterAllResults') : enumLabel(value, 'matchState')
+})))
 
 const stats = computed<StatItem[]>(() => {
   const matched = records.value.filter((item) => item.result === '已匹配')
@@ -36,10 +47,10 @@ const stats = computed<StatItem[]>(() => {
   const candidates = records.value.reduce((sum, item) => sum + item.candidates, 0)
   const best = records.value.length ? Math.max(...records.value.map((item) => item.bestScore)) : 0
   return [
-    { label: '候选用户总量', value: candidates, icon: User, color: '#2563EB', bg: '#EFF6FF', hint: '全部匹配记录的候选规模' },
-    { label: '匹配记录总数', value: records.value.length, icon: Promotion, color: '#0D9488', bg: '#F0FDFA', hint: '来自数据库 match_record' },
-    { label: '平均匹配得分', value: avg, suffix: ' 分', icon: Star, color: '#7C3AED', bg: '#F5F3FF', hint: `最高 ${best} 分 · ${matched.length} 条已匹配` },
-    { label: '匹配成功记录', value: matched.length, icon: CircleCheck, color: '#10B981', bg: '#ECFDF5', hint: '结果为已匹配的记录' }
+    { label: t('adminMatch.statCandidates'), value: candidates, icon: User, color: '#2563EB', bg: '#EFF6FF', hint: t('adminMatch.statCandidatesHint') },
+    { label: t('adminMatch.statRecords'), value: records.value.length, icon: Promotion, color: '#0D9488', bg: '#F0FDFA', hint: t('adminMatch.statRecordsHint') },
+    { label: t('adminMatch.statAvg'), value: avg, suffix: t('adminMatch.unitScore'), icon: Star, color: '#7C3AED', bg: '#F5F3FF', hint: t('adminMatch.statAvgHint', { best, n: matched.length }) },
+    { label: t('adminMatch.statMatched'), value: matched.length, icon: CircleCheck, color: '#10B981', bg: '#ECFDF5', hint: t('adminMatch.statMatchedHint') }
   ]
 })
 
@@ -51,7 +62,7 @@ const filteredRecords = computed(() => {
       || item.taskTitle.toLowerCase().includes(key)
       || item.category.includes(key)
       || item.recommended.some((user) => user.name.includes(key))
-    const matchResult = resultFilter.value === '全部' || item.result === resultFilter.value
+    const matchResult = resultFilter.value === ALL || item.result === resultFilter.value
     return matchKeyword && matchResult
   })
 })
@@ -73,25 +84,25 @@ const coveredTasks = computed(() => new Set(records.value.map((item) => item.tas
 // 导出当前筛选结果为真实 CSV 文件
 function exportMatches() {
   exportCsv(
-    `匹配记录_${Date.now()}.csv`,
-    ['匹配编号', '匹配任务', '任务分类', '候选人数', '最高分', '匹配结果', '首选推荐', '创建时间'],
+    t('adminMatch.csvFileName', { ts: Date.now() }),
+    tList<string>('adminMatch.csvHeaders'),
     filteredRecords.value.map((item) => [
       item.id,
       item.taskTitle,
-      item.category,
+      enumLabel(item.category, 'category'),
       item.candidates,
       item.bestScore,
-      item.result,
-      item.recommended[0]?.name ?? '',
+      enumLabel(item.result, 'matchState'),
+      localizePerson(item.recommended[0]?.name),
       item.createdAt
     ])
   )
-  ElMessage.success(`已导出 ${filteredRecords.value.length} 条匹配记录`)
+  ElMessage.success(t('adminMatch.toastExported', { n: filteredRecords.value.length }))
 }
 
 function resetFilters() {
   keyword.value = ''
-  resultFilter.value = '全部'
+  resultFilter.value = ALL
   currentPage.value = 1
 }
 
@@ -103,15 +114,15 @@ function openDetail(record: AdminMatchRecord) {
 async function rematch(record: AdminMatchRecord) {
   const taskId = (record as unknown as { taskId?: string }).taskId
   if (!taskId) {
-    ElMessage.warning('该记录缺少任务编号，无法重新匹配')
+    ElMessage.warning(t('adminMatch.toastNoTaskId'))
     return
   }
   try {
     await runMatch(taskId, 3)
-    ElMessage.success(`已重新发起「${record.taskTitle}」的智能匹配`)
+    ElMessage.success(t('adminMatch.toastRematched', { title: record.taskTitle }))
     records.value = await fetchMatches()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '重新匹配失败')
+    ElMessage.error(error instanceof Error ? error.message : t('adminMatch.toastRematchFail'))
   }
 }
 
@@ -126,11 +137,18 @@ function distanceScore(distance: string) {
   return Math.max(30, Math.round(100 - km * 14))
 }
 
+const facetLabels = computed(() => ({
+  overall: t('adminMatch.facetOverall'),
+  distance: t('adminMatch.facetDistance'),
+  skill: t('adminMatch.facetSkill'),
+  credit: t('adminMatch.facetCredit')
+}))
+
 onMounted(async () => {
   try {
     records.value = await fetchMatches()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '匹配记录加载失败')
+    ElMessage.error(error instanceof Error ? error.message : t('adminMatch.toastLoadFail'))
   }
 })
 
@@ -138,11 +156,15 @@ onMounted(async () => {
 async function syncParams() {
   try {
     const config = await fetchConfig()
-    ElMessage.success(
-      `当前生效权重：距离 ${config.weightDistance}% · 技能 ${config.weightSkill}% · 评价 ${config.weightRating}% · 完成率 ${config.weightCompleted}% · 空闲 ${config.weightIdle}%`
-    )
+    ElMessage.success(t('adminMatch.toastWeights', {
+      distance: config.weightDistance,
+      skill: config.weightSkill,
+      rating: config.weightRating,
+      completed: config.weightCompleted,
+      idle: config.weightIdle
+    }))
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '配置读取失败')
+    ElMessage.error(error instanceof Error ? error.message : t('adminMatch.toastConfigFail'))
   }
 }
 </script>
@@ -150,14 +172,14 @@ async function syncParams() {
 <template>
   <div class="page-wrap">
     <PageHeader
-      title="智能匹配管理"
-      description="查看每次智能匹配的候选规模、推荐用户与综合评分，必要时人工干预重排。"
-      :breadcrumb="[{ label: '管理端', to: '/admin/dashboard' }, { label: '智能匹配管理' }]"
+      :title="t('adminMatch.title')"
+      :description="t('adminMatch.desc')"
+      :breadcrumb="[{ label: t('adminDashboard.breadcrumbAdmin'), to: '/admin/dashboard' }, { label: t('adminMatch.title') }]"
     >
       <template #actions>
-        <el-button @click="resetFilters"><el-icon><Refresh /></el-icon> 重置</el-button>
+        <el-button @click="resetFilters"><el-icon><Refresh /></el-icon> {{ t('adminMatch.reset') }}</el-button>
         <el-button type="primary" @click="syncParams">
-          <el-icon><Connection /></el-icon> 查看生效权重
+          <el-icon><Connection /></el-icon> {{ t('adminMatch.viewWeights') }}
         </el-button>
       </template>
     </PageHeader>
@@ -179,32 +201,32 @@ async function syncParams() {
 
     <section class="match-overview">
       <div class="overview-main">
-        <h3>匹配调度概览</h3>
-        <p>平台依据「距离 · 技能 · 信用」三维加权计算匹配得分，得分 ≥ 88 时自动推荐为首选帮助者。</p>
+        <h3>{{ t('adminMatch.overviewTitle') }}</h3>
+        <p>{{ t('adminMatch.overviewDesc') }}</p>
         <div class="overview-metrics">
-          <div><span>候选用户池</span><strong>{{ candidateTotal }}</strong><small>人</small></div>
-          <div><span>首选推荐占比</span><strong>{{ firstPickRate }}</strong><small>%</small></div>
-          <div><span>覆盖任务数</span><strong>{{ coveredTasks }}</strong><small>个</small></div>
+          <div><span>{{ t('adminMatch.metricPool') }}</span><strong>{{ candidateTotal }}</strong><small>{{ t('unit.people') }}</small></div>
+          <div><span>{{ t('adminMatch.metricFirstPick') }}</span><strong>{{ firstPickRate }}</strong><small>%</small></div>
+          <div><span>{{ t('adminMatch.metricCovered') }}</span><strong>{{ coveredTasks }}</strong><small>{{ t('unit.items') }}</small></div>
         </div>
       </div>
       <div class="overview-bars">
         <div class="bar-row">
-          <span>模拟距离</span>
+          <span>{{ t('adminMatch.barDistance') }}</span>
           <i><b style="width: 35%"></b></i>
           <em>35%</em>
         </div>
         <div class="bar-row">
-          <span>技能匹配</span>
+          <span>{{ t('adminMatch.barSkill') }}</span>
           <i><b style="width: 30%"></b></i>
           <em>30%</em>
         </div>
         <div class="bar-row">
-          <span>用户评价</span>
+          <span>{{ t('adminMatch.barRating') }}</span>
           <i><b style="width: 15%"></b></i>
           <em>15%</em>
         </div>
         <div class="bar-row">
-          <span>完成率 + 空闲</span>
+          <span>{{ t('adminMatch.barCompletion') }}</span>
           <i><b style="width: 20%"></b></i>
           <em>10%+10%</em>
         </div>
@@ -212,66 +234,66 @@ async function syncParams() {
     </section>
 
     <section class="filter-bar">
-      <el-input v-model="keyword" class="search-input" clearable placeholder="搜索匹配编号、任务名称或推荐用户" :prefix-icon="Search" />
-      <el-select v-model="resultFilter" class="select">
-        <el-option v-for="item in results" :key="item" :label="item === '全部' ? '全部匹配结果' : item" :value="item" />
+      <el-input v-model="keyword" class="search-input" clearable :placeholder="t('adminMatch.searchPlaceholder')" :aria-label="t('adminMatch.searchPlaceholder')" :prefix-icon="Search" />
+      <el-select v-model="resultFilter" class="select" :aria-label="t('adminMatch.filterAllResults')">
+        <el-option v-for="item in resultOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
       <div class="filter-spacer"></div>
-      <span class="filter-result">共 {{ filteredRecords.length }} 条匹配记录</span>
+      <span class="filter-result">{{ t('adminMatch.filterResult', { n: filteredRecords.length }) }}</span>
     </section>
 
     <section class="table-card">
       <div class="table-toolbar">
-        <h3>匹配记录<span>来自 match_record，权重取自「系统设置」并实时生效</span></h3>
+        <h3>{{ t('adminMatch.listTitle') }}<span>{{ t('adminMatch.listDesc') }}</span></h3>
         <el-button text type="primary" @click="exportMatches">
-          <el-icon><Download /></el-icon> 导出记录
+          <el-icon><Download /></el-icon> {{ t('adminMatch.exportRecords') }}
         </el-button>
       </div>
 
       <el-table v-if="pagedRecords.length" :data="pagedRecords" style="width: 100%">
-        <el-table-column prop="id" label="匹配编号" width="146" />
-        <el-table-column label="匹配任务" min-width="250">
+        <el-table-column prop="id" :label="t('adminMatch.colId')" width="150" class-name="col-nowrap" />
+        <el-table-column :label="t('adminMatch.colTask')" min-width="170">
           <template #default="{ row }">
             <div class="task-cell">
               <span class="task-title">{{ row.taskTitle }}</span>
-              <el-tag size="small" effect="plain">{{ row.category }}</el-tag>
+              <el-tag size="small" effect="plain">{{ enumLabel(row.category, 'category') }}</el-tag>
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="candidates" label="匹配人数" width="100">
+        <el-table-column prop="candidates" :label="t('adminMatch.colCandidates')" width="84">
           <template #default="{ row }">
             <span class="candidate-count"><el-icon><User /></el-icon>{{ row.candidates }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="推荐用户" min-width="170">
+        <el-table-column :label="t('adminMatch.colRecommended')" min-width="164">
           <template #default="{ row }">
             <div class="avatar-stack">
-              <el-avatar v-for="user in row.recommended" :key="user.name" :size="26" class="avatar-soft">{{ user.avatar }}</el-avatar>
-              <span class="avatar-more">{{ row.recommended[0]?.name }}{{ row.recommended.length > 1 ? ' 等' : '' }}</span>
+              <el-avatar v-for="user in row.recommended.slice(0, 3)" :key="user.name" :size="26" class="avatar-soft">{{ user.avatar }}</el-avatar>
+              <span class="avatar-more">{{ localizePerson(row.recommended[0]?.name) }}{{ row.recommended.length > 1 ? t('adminMatch.moreUsers') : '' }}</span>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="综合评分" width="168">
+        <el-table-column :label="t('adminMatch.colScore')" width="132">
           <template #default="{ row }">
             <div class="score-cell">
-              <span>{{ row.bestScore }} 分</span>
+              <span>{{ row.bestScore }}{{ t('adminMatch.unitScore') }}</span>
               <i><b :style="{ width: `${row.bestScore}%` }"></b></i>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="匹配结果" width="108">
+        <el-table-column :label="t('adminMatch.colResult')" width="104">
           <template #default="{ row }">
             <StatusTag :status="row.result" />
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="匹配时间" width="116" />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column prop="createdAt" :label="t('adminMatch.colTime')" width="100" />
+        <el-table-column :label="t('adminMatch.colActions')" width="146" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openDetail(row)">
-              <el-icon><View /></el-icon>详情
+              <el-icon><View /></el-icon>{{ t('adminMatch.actionDetail') }}
             </el-button>
             <el-button link type="warning" size="small" @click="rematch(row)">
-              <el-icon><Loading /></el-icon>重匹配
+              <el-icon><Loading /></el-icon>{{ t('adminMatch.actionRematch') }}
             </el-button>
           </template>
         </el-table-column>
@@ -279,11 +301,11 @@ async function syncParams() {
 
       <EmptyState
         v-else
-        title="没有匹配的调度记录"
-        description="换个任务名称或调整匹配结果筛选后重试。"
+        :title="t('adminMatch.emptyTitle')"
+        :description="t('adminMatch.emptyDesc')"
         :icon="Connection"
       >
-        <el-button type="primary" plain @click="resetFilters">重置筛选</el-button>
+        <el-button type="primary" plain @click="resetFilters">{{ t('adminMatch.resetFilter') }}</el-button>
       </EmptyState>
 
       <el-pagination
@@ -296,39 +318,39 @@ async function syncParams() {
       />
     </section>
 
-    <el-dialog v-model="detailVisible" title="匹配结果详情" width="640px">
+    <el-dialog v-model="detailVisible" :title="t('adminMatch.detailTitle')" width="680px">
       <div v-if="currentRecord" class="detail-body">
         <div class="detail-head">
           <div>
             <h3>{{ currentRecord.taskTitle }}</h3>
-            <p>{{ currentRecord.id }} · {{ currentRecord.category }} · {{ currentRecord.createdAt }}</p>
+            <p>{{ currentRecord.id }} · {{ enumLabel(currentRecord.category, 'category') }} · {{ currentRecord.createdAt }}</p>
           </div>
           <StatusTag :status="currentRecord.result" />
         </div>
 
         <div class="detail-summary">
-          <div><span>候选用户</span><strong>{{ currentRecord.candidates }} 人</strong></div>
-          <div><span>最高得分</span><strong>{{ currentRecord.bestScore }} 分</strong></div>
-          <div><span>推荐人数</span><strong>{{ currentRecord.recommended.length }} 人</strong></div>
+          <div><span>{{ t('adminMatch.labelCandidates') }}</span><strong>{{ currentRecord.candidates }}{{ t('adminMatch.unitPerson') }}</strong></div>
+          <div><span>{{ t('adminMatch.labelBest') }}</span><strong>{{ currentRecord.bestScore }}{{ t('adminMatch.unitScore') }}</strong></div>
+          <div><span>{{ t('adminMatch.labelRecommended') }}</span><strong>{{ currentRecord.recommended.length }}{{ t('adminMatch.unitPerson') }}</strong></div>
         </div>
 
-        <h4 class="detail-sub">推荐用户排序</h4>
+        <h4 class="detail-sub">{{ t('adminMatch.detailSub') }}</h4>
         <ul class="candidate-list">
           <li v-for="(user, index) in currentRecord.recommended" :key="user.name">
             <span class="rank" :class="{ first: index === 0 }">{{ index + 1 }}</span>
             <el-avatar :size="34" class="avatar-soft">{{ user.avatar }}</el-avatar>
             <div class="candidate-info">
-              <strong>{{ user.name }}<el-tag v-if="index === 0" size="small" type="success" effect="light">首选</el-tag></strong>
-              <span>距离 {{ user.distance }} · 技能 {{ user.skillScore }} · 信用 {{ user.creditScore }}</span>
+              <strong>{{ localizePerson(user.name) }}<el-tag v-if="index === 0" size="small" type="success" effect="light">{{ t('adminMatch.firstPick') }}</el-tag></strong>
+              <span>{{ t('adminMatch.candidateMeta', { distance: user.distance, skill: user.skillScore, credit: user.creditScore }) }}</span>
             </div>
             <div class="candidate-score">
               <MatchScore
                 :score="user.score"
-                label="综合"
+                :label="facetLabels.overall"
                 :facets="[
-                  { label: '距离', value: distanceScore(user.distance) },
-                  { label: '技能', value: user.skillScore },
-                  { label: '信用', value: user.creditScore }
+                  { label: facetLabels.distance, value: distanceScore(user.distance) },
+                  { label: facetLabels.skill, value: user.skillScore },
+                  { label: facetLabels.credit, value: user.creditScore }
                 ]"
               />
             </div>
@@ -336,9 +358,9 @@ async function syncParams() {
         </ul>
       </div>
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button @click="detailVisible = false">{{ t('adminMatch.close') }}</el-button>
         <el-button type="primary" plain @click="rematchCurrent">
-          重新匹配
+          {{ t('adminMatch.rematch') }}
         </el-button>
       </template>
     </el-dialog>
@@ -378,9 +400,10 @@ async function syncParams() {
 .task-cell { display: flex; align-items: center; gap: 6px; }
 .task-title { color: var(--color-text-primary); font-size: var(--text-base); }
 .candidate-count { display: inline-flex; align-items: center; gap: 4px; color: var(--color-text-secondary); font-family: var(--font-number); }
-.avatar-stack { display: flex; align-items: center; gap: 4px; }
-.avatar-stack .el-avatar { border: 1.5px solid #fff; }
-.avatar-more { margin-left: 4px; color: var(--color-text-muted); font-size: 10px; }
+.avatar-stack { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; min-width: 0; }
+.avatar-stack .el-avatar { border: 1.5px solid #fff; flex: none; }
+.avatar-more { margin-left: 4px; color: var(--color-text-muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col-nowrap .cell { white-space: nowrap; }
 
 .score-cell { display: grid; gap: 4px; }
 .score-cell span { color: var(--color-text-primary); font-family: var(--font-number); font-size: 10px; font-weight: 600; }
@@ -439,3 +462,4 @@ async function syncParams() {
   .candidate-score { grid-column: span 3; }
 }
 </style>
+

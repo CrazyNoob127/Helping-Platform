@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { tList } from '@/i18n'
 import {
   Search, Refresh, Download, User, Star, CircleCheck,
   Warning, View, Lock, Unlock
@@ -14,10 +16,16 @@ import type { AdminUser } from '../mock/admin'
 import { fetchUsers, notifyUser, updateUserStatus } from '../api/admin'
 import type { StatItem } from '../types/common'
 import { exportCsv } from '../utils/csv'
+import { enumLabel } from '../i18n/enums'
+import { localizePerson, localizeRegion, localizeSkill, localizeSkillText } from '../i18n/data'
 
+const { t } = useI18n()
+
+/** 后端/数据库里的筛选值保持中文，界面文案随语言变化 */
+const ALL = '全部'
 const keyword = ref('')
-const roleFilter = ref('全部')
-const statusFilter = ref('全部')
+const roleFilter = ref(ALL)
+const statusFilter = ref(ALL)
 const currentPage = ref(1)
 const pageSize = 8
 
@@ -27,6 +35,21 @@ const detailVisible = ref(false)
 const currentUser = ref<AdminUser | null>(null)
 const confirmVisible = ref(false)
 const pendingUser = ref<AdminUser | null>(null)
+const notifying = ref(false)
+
+const roleOptions = computed(() => [
+  { value: ALL, label: t('adminUsers.filterRoleAll') },
+  { value: '普通用户', label: t('adminUsers.filterRoleUser') },
+  { value: '互助达人', label: t('adminUsers.filterRoleHelper') },
+  { value: '管理员', label: t('adminUsers.filterRoleAdmin') }
+])
+
+const statusOptions = computed(() => [
+  { value: ALL, label: t('adminUsers.filterStatusAll') },
+  { value: '正常', label: t('adminUsers.filterStatusActive') },
+  { value: '待审核', label: t('adminUsers.filterStatusPending') },
+  { value: '冻结', label: t('adminUsers.filterStatusFrozen') }
+])
 
 const stats = computed<StatItem[]>(() => {
   const total = users.value.length
@@ -36,10 +59,10 @@ const stats = computed<StatItem[]>(() => {
     ? (users.value.reduce((sum, item) => sum + Number(item.rating || 0), 0) / total).toFixed(1)
     : '0'
   return [
-    { label: '用户总量', value: total, icon: User, color: '#2563EB', bg: '#EFF6FF', hint: '来自数据库 sys_user' },
-    { label: '正常用户', value: normal, icon: CircleCheck, color: '#10B981', bg: '#ECFDF5', hint: total ? `占比 ${((normal / total) * 100).toFixed(1)}%` : '暂无数据' },
-    { label: '待审核', value: pending, icon: Warning, color: '#F59E0B', bg: '#FFFBEB', hint: '需要人工核验资料' },
-    { label: '平均评分', value: rating, suffix: ' 分', icon: Star, color: '#7C3AED', bg: '#F5F3FF', hint: '来自互助对象评价' }
+    { label: t('adminUsers.statTotal'), value: total, icon: User, color: '#2563EB', bg: '#EFF6FF', hint: t('adminUsers.statTotalHint') },
+    { label: t('adminUsers.statNormal'), value: normal, icon: CircleCheck, color: '#10B981', bg: '#ECFDF5', hint: total ? t('adminUsers.statNormalRate', { p: ((normal / total) * 100).toFixed(1) }) : t('adminUsers.statNoData') },
+    { label: t('adminUsers.statPending'), value: pending, icon: Warning, color: '#F59E0B', bg: '#FFFBEB', hint: t('adminUsers.statPendingHint') },
+    { label: t('adminUsers.statRating'), value: rating, suffix: t('adminUsers.unitScore'), icon: Star, color: '#7C3AED', bg: '#F5F3FF', hint: t('adminUsers.statRatingHint') }
   ]
 })
 
@@ -52,8 +75,8 @@ const filteredUsers = computed(() => {
       || item.phone.includes(key)
       || item.community.includes(key)
       || item.skills.some((skill) => skill.toLowerCase().includes(key))
-    const matchRole = roleFilter.value === '全部' || item.role === roleFilter.value
-    const matchStatus = statusFilter.value === '全部' || item.status === statusFilter.value
+    const matchRole = roleFilter.value === ALL || item.role === roleFilter.value
+    const matchStatus = statusFilter.value === ALL || item.status === statusFilter.value
     return matchKeyword && matchRole && matchStatus
   })
 })
@@ -65,8 +88,8 @@ const pagedUsers = computed(() => {
 
 function resetFilters() {
   keyword.value = ''
-  roleFilter.value = '全部'
-  statusFilter.value = '全部'
+  roleFilter.value = ALL
+  statusFilter.value = ALL
   currentPage.value = 1
 }
 
@@ -80,15 +103,29 @@ function toggleStatus(user: AdminUser) {
   confirmVisible.value = true
 }
 
+const confirmTitle = computed(() => (
+  pendingUser.value?.status === '冻结' ? t('adminUsers.confirmRestoreTitle') : t('adminUsers.confirmFreezeTitle')
+))
+const confirmMessage = computed(() => {
+  if (!pendingUser.value) return ''
+  return t(
+    pendingUser.value.status === '冻结' ? 'adminUsers.confirmRestoreMsg' : 'adminUsers.confirmFreezeMsg',
+    { name: pendingUser.value.name }
+  )
+})
+
 async function confirmToggle() {
   if (!pendingUser.value) return
   const nextStatus = pendingUser.value.status === '冻结' ? '正常' : '冻结'
   try {
     await updateUserStatus(pendingUser.value.id, nextStatus)
     pendingUser.value.status = nextStatus
-    ElMessage.success(`已将「${pendingUser.value.name}」状态改为${nextStatus}`)
+    ElMessage.success(t('adminUsers.toastStatusChanged', {
+      name: pendingUser.value.name,
+      status: enumLabel(nextStatus, 'userState')
+    }))
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '状态更新失败')
+    ElMessage.error(error instanceof Error ? error.message : t('adminUsers.toastStatusFail'))
   }
   pendingUser.value = null
   confirmVisible.value = false
@@ -96,38 +133,33 @@ async function confirmToggle() {
 
 function exportUsers() {
   exportCsv(
-    `用户列表_${Date.now()}.csv`,
-    ['用户编号', '姓名', '账号社区', '角色', '状态', '评分', '完成互助', '发布悬赏', '技能标签', '加入日期'],
+    t('adminUsers.csvFileName', { ts: Date.now() }),
+    tList<string>('adminUsers.csvHeaders'),
     filteredUsers.value.map((user) => [
       user.id,
-      user.name,
-      user.community,
-      user.role,
-      user.status,
+      localizePerson(user.name),
+      localizeRegion(user.community),
+      enumLabel(user.role, 'role'),
+      enumLabel(user.status, 'userState'),
       user.rating,
       user.helpedCount,
       user.publishedCount,
-      (user.skills ?? []).join(' / '),
+      localizeSkillText(user.skills),
       user.joinDate
     ])
   )
-  ElMessage.success(`已导出 ${filteredUsers.value.length} 条用户数据`)
+  ElMessage.success(t('adminUsers.toastExported', { n: filteredUsers.value.length }))
 }
 
 // 发送提醒：真正写入该用户的系统消息会话（sys_message）
-const notifying = ref(false)
-
 async function sendReminder() {
   if (!currentUser.value || notifying.value) return
   notifying.value = true
   try {
-    await notifyUser(
-      currentUser.value.id,
-      `管理员提醒：请完善社区与技能标签，资料完整的邻居会获得更精准的就近任务推荐。`
-    )
-    ElMessage.success(`已给「${currentUser.value.name}」发送站内提醒`)
+    await notifyUser(currentUser.value.id, t('adminUsers.reminderText'))
+    ElMessage.success(t('adminUsers.toastReminder', { name: currentUser.value.name }))
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '提醒发送失败')
+    ElMessage.error(error instanceof Error ? error.message : t('adminUsers.toastReminderFail'))
   } finally {
     notifying.value = false
   }
@@ -137,7 +169,7 @@ onMounted(async () => {
   try {
     users.value = await fetchUsers()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '用户列表加载失败')
+    ElMessage.error(error instanceof Error ? error.message : t('adminUsers.toastLoadFail'))
   }
 })
 </script>
@@ -145,16 +177,16 @@ onMounted(async () => {
 <template>
   <div class="page-wrap">
     <PageHeader
-      title="用户管理"
-      description="查看平台注册用户、技能标签与信用评分，处理账号状态与资料审核。"
-      :breadcrumb="[{ label: '管理端', to: '/admin/dashboard' }, { label: '用户管理' }]"
+      :title="t('adminUsers.title')"
+      :description="t('adminUsers.desc')"
+      :breadcrumb="[{ label: t('adminDashboard.breadcrumbAdmin'), to: '/admin/dashboard' }, { label: t('adminUsers.title') }]"
     >
       <template #actions>
         <el-button @click="resetFilters">
-          <el-icon><Refresh /></el-icon> 重置
+          <el-icon><Refresh /></el-icon> {{ t('adminUsers.reset') }}
         </el-button>
         <el-button type="primary" @click="exportUsers">
-          <el-icon><Download /></el-icon> 导出用户
+          <el-icon><Download /></el-icon> {{ t('adminUsers.exportUsers') }}
         </el-button>
       </template>
     </PageHeader>
@@ -174,72 +206,70 @@ onMounted(async () => {
     </section>
 
     <section class="filter-bar">
-      <el-input v-model="keyword" class="search-input" clearable placeholder="搜索姓名、编号、手机号或技能" :prefix-icon="Search" />
-      <el-select v-model="roleFilter" class="select">
-        <el-option label="全部身份" value="全部" />
-        <el-option label="普通用户" value="普通用户" />
-        <el-option label="互助达人" value="互助达人" />
-        <el-option label="管理员" value="管理员" />
+      <el-input v-model="keyword" class="search-input" clearable :placeholder="t('adminUsers.searchPlaceholder')" :aria-label="t('adminUsers.searchPlaceholder')" :prefix-icon="Search" />
+      <el-select v-model="roleFilter" class="select" :aria-label="t('adminUsers.filterRoleAll')">
+        <el-option v-for="item in roleOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-select v-model="statusFilter" class="select">
-        <el-option label="全部状态" value="全部" />
-        <el-option label="正常" value="正常" />
-        <el-option label="待审核" value="待审核" />
-        <el-option label="冻结" value="冻结" />
+      <el-select v-model="statusFilter" class="select" :aria-label="t('adminUsers.filterStatusAll')">
+        <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
       <div class="filter-spacer"></div>
-      <span class="filter-result">共 {{ filteredUsers.length }} 位用户</span>
+      <span class="filter-result">{{ t('adminUsers.filterResult', { n: filteredUsers.length }) }}</span>
     </section>
 
     <section class="table-card">
       <div class="table-toolbar">
-        <h3>用户列表<span>数据来自后端 /api/admin/users</span></h3>
+        <h3>{{ t('adminUsers.listTitle') }}<span>{{ t('adminUsers.listDesc') }}</span></h3>
       </div>
 
       <el-table v-if="pagedUsers.length" :data="pagedUsers" style="width: 100%">
-        <el-table-column label="用户" min-width="200">
+        <el-table-column :label="t('adminUsers.colUser')" min-width="146">
           <template #default="{ row }">
             <div class="user-cell">
               <el-avatar :size="34" class="avatar-soft">{{ row.avatar }}</el-avatar>
               <div>
-                <strong>{{ row.name }}</strong>
+                <strong>{{ localizePerson(row.name) }}</strong>
                 <span>{{ row.id }}</span>
               </div>
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="phone" label="手机号" width="130" />
-        <el-table-column prop="community" label="所在社区" width="120" />
-        <el-table-column label="身份" width="100">
+        <el-table-column prop="phone" :label="t('adminUsers.colPhone')" width="92" />
+        <el-table-column :label="t('adminUsers.colCommunity')" min-width="138" show-overflow-tooltip>
+          <template #default="{ row }">{{ localizeRegion(row.community) }}</template>
+        </el-table-column>
+        <el-table-column :label="t('adminUsers.colRole')" width="86">
           <template #default="{ row }">
             <el-tag size="small" :type="row.role === '互助达人' ? 'primary' : (row.role === '管理员' ? 'warning' : 'info')" effect="plain">
-              {{ row.role }}
+              {{ enumLabel(row.role, 'role') }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="技能标签" min-width="180">
+        <el-table-column :label="t('adminUsers.colSkills')" min-width="128">
           <template #default="{ row }">
             <div class="skill-tags">
-              <el-tag v-for="skill in row.skills" :key="skill" size="small" effect="plain" type="info">{{ skill }}</el-tag>
+              <el-tag v-for="skill in row.skills" :key="skill" size="small" effect="plain" type="info">{{ localizeSkill(skill) }}</el-tag>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="评分" width="96">
+        <el-table-column :label="t('adminUsers.colRating')" width="64">
           <template #default="{ row }">
             <span class="rating"><el-icon><Star /></el-icon>{{ row.rating }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="helpedCount" label="帮助次数" width="96" />
-        <el-table-column label="状态" width="100">
+        <el-table-column prop="helpedCount" :label="t('adminUsers.colHelped')" width="72" />
+        <el-table-column :label="t('adminUsers.colStatus')" width="100">
           <template #default="{ row }">
             <StatusTag :status="row.status" />
           </template>
         </el-table-column>
-        <el-table-column prop="joinDate" label="加入时间" width="116" />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column :label="t('adminUsers.colJoin')" min-width="104" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.joinDate }}</template>
+        </el-table-column>
+        <el-table-column :label="t('adminUsers.colActions')" width="150" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openDetail(row)">
-              <el-icon><View /></el-icon>详情
+              <el-icon><View /></el-icon>{{ t('adminUsers.actionDetail') }}
             </el-button>
             <el-button
               link
@@ -249,7 +279,7 @@ onMounted(async () => {
               @click="toggleStatus(row)"
             >
               <el-icon><component :is="row.status === '冻结' ? Unlock : Lock" /></el-icon>
-              {{ row.status === '冻结' ? '恢复' : '冻结' }}
+              {{ row.status === '冻结' ? t('adminUsers.actionRestore') : t('adminUsers.actionFreeze') }}
             </el-button>
           </template>
         </el-table-column>
@@ -257,11 +287,11 @@ onMounted(async () => {
 
       <EmptyState
         v-else
-        title="没有匹配的用户"
-        description="尝试更换关键词或筛选条件，也可以重置筛选后重新查看。"
+        :title="t('adminUsers.emptyTitle')"
+        :description="t('adminUsers.emptyDesc')"
         :icon="User"
       >
-        <el-button type="primary" plain @click="resetFilters">重置筛选</el-button>
+        <el-button type="primary" plain @click="resetFilters">{{ t('adminUsers.resetFilter') }}</el-button>
       </EmptyState>
 
       <el-pagination
@@ -274,42 +304,42 @@ onMounted(async () => {
       />
     </section>
 
-    <el-dialog v-model="detailVisible" title="用户详情" width="560px">
+    <el-dialog v-model="detailVisible" :title="t('adminUsers.detailTitle')" width="560px">
       <div v-if="currentUser" class="detail-body">
         <div class="detail-head">
           <el-avatar :size="52" class="avatar-soft">{{ currentUser.avatar }}</el-avatar>
           <div>
-            <h3>{{ currentUser.name }}<StatusTag :status="currentUser.status" /></h3>
-            <p>{{ currentUser.id }} · {{ currentUser.role }}</p>
+            <h3>{{ localizePerson(currentUser.name) }}<StatusTag :status="currentUser.status" /></h3>
+            <p>{{ currentUser.id }} · {{ enumLabel(currentUser.role, 'role') }}</p>
           </div>
         </div>
 
         <el-descriptions :column="2" size="small" border>
-          <el-descriptions-item label="手机号">{{ currentUser.phone }}</el-descriptions-item>
-          <el-descriptions-item label="所在社区">{{ currentUser.community }}</el-descriptions-item>
-          <el-descriptions-item label="用户评分">{{ currentUser.rating }} 分</el-descriptions-item>
-          <el-descriptions-item label="帮助次数">{{ currentUser.helpedCount }} 次</el-descriptions-item>
-          <el-descriptions-item label="发布悬赏">{{ currentUser.publishedCount }} 条</el-descriptions-item>
-          <el-descriptions-item label="加入时间">{{ currentUser.joinDate }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminUsers.labelPhone')">{{ currentUser.phone }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminUsers.labelCommunity')">{{ localizeRegion(currentUser.community) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminUsers.labelRating')">{{ currentUser.rating }}{{ t('adminUsers.unitScore') }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminUsers.labelHelped')">{{ currentUser.helpedCount }}{{ t('adminUsers.unitTimes') }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminUsers.labelPublished')">{{ currentUser.publishedCount }}{{ t('adminUsers.unitItems') }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminUsers.labelJoin')">{{ currentUser.joinDate }}</el-descriptions-item>
         </el-descriptions>
 
         <div class="detail-block">
-          <h4>技能标签</h4>
+          <h4>{{ t('adminUsers.skillsTitle') }}</h4>
           <div class="skill-tags">
-            <el-tag v-for="skill in currentUser.skills" :key="skill" size="small" effect="plain">{{ skill }}</el-tag>
+            <el-tag v-for="skill in currentUser.skills" :key="skill" size="small" effect="plain">{{ localizeSkill(skill) }}</el-tag>
           </div>
         </div>
       </div>
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
-        <el-button type="primary" plain :loading="notifying" @click="sendReminder">发送提醒</el-button>
+        <el-button @click="detailVisible = false">{{ t('adminUsers.close') }}</el-button>
+        <el-button type="primary" plain :loading="notifying" @click="sendReminder">{{ t('adminUsers.sendReminder') }}</el-button>
       </template>
     </el-dialog>
 
     <ConfirmDialog
       v-model="confirmVisible"
-      :title="pendingUser?.status === '冻结' ? '恢复用户账号' : '冻结用户账号'"
-      :message="pendingUser ? `${pendingUser.status === '冻结' ? '恢复后将允许' : '冻结后禁止'}「${pendingUser.name}」继续发布与承接任务。` : ''"
+      :title="confirmTitle"
+      :message="confirmMessage"
       :type="pendingUser?.status === '冻结' ? 'info' : 'danger'"
       @confirm="confirmToggle"
     />
@@ -343,3 +373,4 @@ onMounted(async () => {
   .stats-4 { grid-template-columns: 1fr; }
 }
 </style>
+

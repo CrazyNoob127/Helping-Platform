@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
 import { TrendCharts } from '@element-plus/icons-vue'
+import { useI18n } from 'vue-i18n'
 
 const props = withDefaults(defineProps<{
   label: string
@@ -18,18 +19,20 @@ const props = withDefaults(defineProps<{
   bg: 'var(--color-primary-soft)',
   suffix: '',
   change: '',
-  changeLabel: '较上期',
+  changeLabel: '',
   hint: ''
 })
 
+const { t } = useI18n()
 const isDown = computed(() => props.change.trim().startsWith('-'))
+const compareLabel = computed(() => props.changeLabel || t('common.vsLastPeriod'))
 </script>
 
 <template>
   <article class="statistic-card">
     <div class="stat-head">
       <span class="stat-label">{{ label }}</span>
-      <span class="stat-icon" :style="{ color, background: bg }">
+      <span class="stat-icon" :style="{ color, background: bg }" aria-hidden="true">
         <el-icon :size="18"><component :is="icon" /></el-icon>
       </span>
     </div>
@@ -39,7 +42,7 @@ const isDown = computed(() => props.change.trim().startsWith('-'))
     <div class="stat-foot">
       <template v-if="change">
         <span class="stat-change" :class="{ down: isDown }">{{ change }}</span>
-        <span class="stat-compare">{{ changeLabel }}</span>
+        <span class="stat-compare">{{ compareLabel }}</span>
       </template>
       <span v-else-if="hint" class="stat-compare">{{ hint }}</span>
     </div>

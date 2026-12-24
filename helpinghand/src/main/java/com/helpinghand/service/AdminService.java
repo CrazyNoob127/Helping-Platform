@@ -2,6 +2,8 @@ package com.helpinghand.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.helpinghand.common.BusinessException;
+import com.helpinghand.common.EnumLabels;
+import com.helpinghand.common.Messages;
 import com.helpinghand.common.IdGenerator;
 import com.helpinghand.dto.DashboardVO;
 import com.helpinghand.entity.RewardTask;
@@ -67,11 +69,11 @@ public class AdminService {
         DashboardVO vo = new DashboardVO();
 
         List<Map<String, Object>> stats = new ArrayList<>();
-        stats.add(stat("users", "用户总量", format(users.size()), "平台注册账号", "User", "#2563EB", "#EFF6FF"));
-        stats.add(stat("tasks", "悬赏任务总量", format(tasks.size()), "近 7 天新增 " + newTasks7 + " 条", "Tickets", "#0D9488", "#F0FDFA"));
-        stats.add(stat("done", "已完成任务", format(completed), "近 7 天完成 " + done7 + " 条", "CircleCheck", "#10B981", "#ECFDF5"));
-        stats.add(stat("doing", "正在进行任务", format(doing), "已有人接单，正在推进", "Loading", "#F59E0B", "#FFFBEB"));
-        stats.add(stat("amount", "累计悬赏金额", format(amount.longValue()), "共 " + orders.size() + " 笔订单", "Money", "#7C3AED", "#F5F3FF"));
+        stats.add(stat("users", Messages.t("admin.stat.users"), format(users.size()), Messages.t("admin.stat.usersHint"), "User", "#2563EB", "#EFF6FF"));
+        stats.add(stat("tasks", Messages.t("admin.stat.tasks"), format(tasks.size()), Messages.t("admin.stat.tasksHint", newTasks7), "Tickets", "#0D9488", "#F0FDFA"));
+        stats.add(stat("done", Messages.t("admin.stat.done"), format(completed), Messages.t("admin.stat.doneHint", done7), "CircleCheck", "#10B981", "#ECFDF5"));
+        stats.add(stat("doing", Messages.t("admin.stat.doing"), format(doing), Messages.t("admin.stat.doingHint"), "Loading", "#F59E0B", "#FFFBEB"));
+        stats.add(stat("amount", Messages.t("admin.stat.amount"), format(amount.longValue()), Messages.t("admin.stat.amountHint", orders.size()), "Money", "#7C3AED", "#F5F3FF"));
         vo.setStats(stats);
 
         // 近七天发布量 / 完成量
@@ -107,7 +109,11 @@ public class AdminService {
         vo.setCategoryStats(categoryStats);
 
         Map<String, Object> completion = new LinkedHashMap<>();
-        completion.put("labels", List.of("已完成", "进行中", "待接单", "已关闭"));
+        completion.put("labels", List.of(
+                EnumLabels.status("已完成"),
+                EnumLabels.status("进行中"),
+                EnumLabels.status("待接单"),
+                EnumLabels.status("已关闭")));
         completion.put("values", List.of(
                 completed,
                 doing,
@@ -121,9 +127,9 @@ public class AdminService {
             item.put("id", task.getId());
             item.put("title", task.getTitle());
             item.put("publisher", task.getPublisher());
-            item.put("category", task.getCategory());
+            item.put("category", EnumLabels.category(task.getCategory()));
             item.put("reward", task.getReward());
-            item.put("status", task.getStatus());
+            item.put("status", EnumLabels.status(task.getStatus()));
             item.put("time", relativeTime(task.getCreateTime(), task.getCreatedAt()));
             return item;
         }).collect(Collectors.toList());
@@ -147,7 +153,7 @@ public class AdminService {
         List<Map<String, Object>> orderStats = new ArrayList<>();
         for (String status : List.of("进行中", "待处理", "已完成", "已取消")) {
             Map<String, Object> item = new LinkedHashMap<>();
-            item.put("name", status);
+            item.put("name", EnumLabels.status(status));
             item.put("value", orders.stream().filter(o -> status.equals(o.getStatus())).count());
             orderStats.add(item);
         }
@@ -184,11 +190,11 @@ public class AdminService {
 
     public SysUser updateUserStatus(String userId, String status) {
         if (status == null || status.isBlank()) {
-            throw new BusinessException("请选择用户状态");
+            throw new BusinessException("admin.userStatusRequired");
         }
         SysUser user = userMapper.selectById(userId);
         if (user == null) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(404, "user.notFound");
         }
         user.setStatus(status);
         user.setUpdateTime(LocalDateTime.now());
@@ -198,11 +204,11 @@ public class AdminService {
 
     public RewardTask updateTaskStatus(String taskId, String status) {
         if (status == null || status.isBlank()) {
-            throw new BusinessException("请选择任务状态");
+            throw new BusinessException("admin.taskStatusRequired");
         }
         RewardTask task = taskMapper.selectById(taskId);
         if (task == null) {
-            throw new BusinessException(404, "任务不存在");
+            throw new BusinessException(404, "task.notFound");
         }
         task.setStatus(status);
         if ("已完成".equals(status)) {
@@ -218,14 +224,14 @@ public class AdminService {
      */
     public Map<String, Object> changePassword(String userId, String oldPassword, String newPassword) {
         if (newPassword == null || newPassword.trim().length() < 6) {
-            throw new BusinessException("新密码至少 6 位");
+            throw new BusinessException("admin.passwordTooShort");
         }
         SysUser user = userMapper.selectById(userId);
         if (user == null) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(404, "user.notFound");
         }
         if (oldPassword == null || !oldPassword.equals(user.getPassword())) {
-            throw new BusinessException("原密码不正确");
+            throw new BusinessException("admin.oldPasswordWrong");
         }
         user.setPassword(newPassword.trim());
         user.setUpdateTime(LocalDateTime.now());
@@ -242,10 +248,10 @@ public class AdminService {
     public Map<String, Object> notifyUser(String userId, String content) {
         SysUser user = userMapper.selectById(userId);
         if (user == null) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(404, "user.notFound");
         }
         String text = content == null || content.isBlank()
-                ? "管理员提醒：完善社区与技能标签，可获得更精准的就近任务推荐。"
+                ? Messages.t("admin.notifyDefault")
                 : content.trim();
         String conversationId = "SYS-" + userId;
         Long exists = messageMapper.selectCount(new LambdaQueryWrapper<SysMessage>()
@@ -299,15 +305,15 @@ public class AdminService {
         Duration duration = Duration.between(time, LocalDateTime.now());
         long minutes = duration.toMinutes();
         if (minutes < 1) {
-            return "刚刚";
+            return Messages.t("admin.time.justNow");
         }
         if (minutes < 60) {
-            return minutes + " 分钟前";
+            return Messages.t("admin.time.minutesAgo", minutes);
         }
         long hours = duration.toHours();
         if (hours < 24) {
-            return hours + " 小时前";
+            return Messages.t("admin.time.hoursAgo", hours);
         }
-        return duration.toDays() + " 天前";
+        return Messages.t("admin.time.daysAgo", duration.toDays());
     }
 }

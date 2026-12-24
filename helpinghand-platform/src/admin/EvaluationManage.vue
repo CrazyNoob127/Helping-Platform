@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { tList } from '@/i18n'
+import { localizePerson } from '../i18n/data'
 import {
   Search, Refresh, Star, ChatDotRound, CircleCheck, Warning,
   View, Download
@@ -13,8 +16,12 @@ import { fetchEvaluations, verifyEvaluation } from '../api/admin'
 import type { StatItem } from '../types/common'
 import { exportCsv } from '../utils/csv'
 
+const { t } = useI18n()
+
+/** 星级筛选值用「档位码」而不是展示文案，切换语言不影响筛选逻辑 */
+type RatingBucket = 'all' | 'five' | 'four' | 'low'
 const keyword = ref('')
-const ratingFilter = ref('全部')
+const ratingBucket = ref<RatingBucket>('all')
 const currentPage = ref(1)
 const pageSize = 6
 
@@ -22,8 +29,14 @@ const evaluations = ref<AdminEvaluation[]>([])
 
 const detailVisible = ref(false)
 const currentEvaluation = ref<AdminEvaluation | null>(null)
+const verifying = ref(false)
 
-const ratingOptions = ['全部', '5 星', '4 星', '3 星及以下']
+const ratingOptions = computed(() => [
+  { value: 'all' as RatingBucket, label: t('adminEval.filterAllRating') },
+  { value: 'five' as RatingBucket, label: t('adminEval.filterRating5') },
+  { value: 'four' as RatingBucket, label: t('adminEval.filterRating4') },
+  { value: 'low' as RatingBucket, label: t('adminEval.filterRatingLow') }
+])
 
 const stats = computed<StatItem[]>(() => {
   const total = evaluations.value.length
@@ -34,10 +47,10 @@ const stats = computed<StatItem[]>(() => {
   const rate = total ? ((good / total) * 100).toFixed(1) : '0.0'
   const pendingVerify = evaluations.value.filter((item) => item.verified !== 1).length
   return [
-    { label: '评价总量', value: total, icon: ChatDotRound, color: '#2563EB', bg: '#EFF6FF', hint: '来自数据库 user_evaluation' },
-    { label: '平均星级', value: avg, suffix: ' 星', icon: Star, color: '#F59E0B', bg: '#FFFBEB', hint: '仅统计已完成任务' },
-    { label: '好评率', value: rate, suffix: '%', icon: CircleCheck, color: '#10B981', bg: '#ECFDF5', hint: '4 星及以上评价占比' },
-    { label: '待核验评价', value: pendingVerify, icon: Warning, color: '#EF4444', bg: '#FEF2F2', hint: '尚未人工核验，可点详情核验' }
+    { label: t('adminEval.statTotal'), value: total, icon: ChatDotRound, color: '#2563EB', bg: '#EFF6FF', hint: t('adminEval.statTotalHint') },
+    { label: t('adminEval.statAvg'), value: avg, suffix: t('adminEval.unitStar'), icon: Star, color: '#F59E0B', bg: '#FFFBEB', hint: t('adminEval.statAvgHint') },
+    { label: t('adminEval.statGood'), value: rate, suffix: '%', icon: CircleCheck, color: '#10B981', bg: '#ECFDF5', hint: t('adminEval.statGoodHint') },
+    { label: t('adminEval.statPending'), value: pendingVerify, icon: Warning, color: '#EF4444', bg: '#FEF2F2', hint: t('adminEval.statPendingHint') }
   ]
 })
 
@@ -51,9 +64,9 @@ const filteredEvaluations = computed(() => {
       || item.reviewee.includes(key)
       || item.content.includes(key)
     let matchRating = true
-    if (ratingFilter.value === '5 星') matchRating = item.rating === 5
-    else if (ratingFilter.value === '4 星') matchRating = item.rating === 4
-    else if (ratingFilter.value === '3 星及以下') matchRating = item.rating <= 3
+    if (ratingBucket.value === 'five') matchRating = item.rating === 5
+    else if (ratingBucket.value === 'four') matchRating = item.rating === 4
+    else if (ratingBucket.value === 'low') matchRating = item.rating <= 3
     return matchKeyword && matchRating
   })
 })
@@ -65,7 +78,7 @@ const pagedEvaluations = computed(() => {
 
 function resetFilters() {
   keyword.value = ''
-  ratingFilter.value = '全部'
+  ratingBucket.value = 'all'
   currentPage.value = 1
 }
 
@@ -77,8 +90,8 @@ function openDetail(evaluation: AdminEvaluation) {
 // 导出当前筛选结果为真实 CSV 文件
 function exportEvaluations() {
   exportCsv(
-    `评价列表_${Date.now()}.csv`,
-    ['评价编号', '任务标题', '评价人', '被评价人', '评分', '评价内容', '评价时间'],
+    t('adminEval.csvFileName', { ts: Date.now() }),
+    tList<string>('adminEval.csvHeaders'),
     filteredEvaluations.value.map((item) => [
       item.id,
       item.taskTitle,
@@ -89,12 +102,10 @@ function exportEvaluations() {
       item.date
     ])
   )
-  ElMessage.success(`已导出 ${filteredEvaluations.value.length} 条评价数据`)
+  ElMessage.success(t('adminEval.toastExported', { n: filteredEvaluations.value.length }))
 }
 
 // 核验评价：真实写入 user_evaluation.verified
-const verifying = ref(false)
-
 async function verifyCurrent() {
   if (!currentEvaluation.value || verifying.value) return
   verifying.value = true
@@ -103,9 +114,9 @@ async function verifyCurrent() {
     currentEvaluation.value.verified = updated.verified ?? 1
     const target = evaluations.value.find((item) => item.id === updated.id)
     if (target) target.verified = 1
-    ElMessage.success('该评价已核验并记录')
+    ElMessage.success(t('adminEval.toastVerified'))
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '核验失败')
+    ElMessage.error(error instanceof Error ? error.message : t('adminEval.toastVerifyFail'))
   } finally {
     verifying.value = false
   }
@@ -115,7 +126,7 @@ onMounted(async () => {
   try {
     evaluations.value = await fetchEvaluations()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '评价列表加载失败')
+    ElMessage.error(error instanceof Error ? error.message : t('adminEval.toastLoadFail'))
   }
 })
 </script>
@@ -123,14 +134,14 @@ onMounted(async () => {
 <template>
   <div class="page-wrap">
     <PageHeader
-      title="评价管理"
-      description="汇总互助完成后的双向评价，监控服务质量与评价争议。"
-      :breadcrumb="[{ label: '管理端', to: '/admin/dashboard' }, { label: '评价管理' }]"
+      :title="t('adminEval.title')"
+      :description="t('adminEval.desc')"
+      :breadcrumb="[{ label: t('adminDashboard.breadcrumbAdmin'), to: '/admin/dashboard' }, { label: t('adminEval.title') }]"
     >
       <template #actions>
-        <el-button @click="resetFilters"><el-icon><Refresh /></el-icon> 重置</el-button>
+        <el-button @click="resetFilters"><el-icon><Refresh /></el-icon> {{ t('adminEval.reset') }}</el-button>
         <el-button type="primary" @click="exportEvaluations">
-          <el-icon><Download /></el-icon> 导出评价
+          <el-icon><Download /></el-icon> {{ t('adminEval.exportEval') }}
         </el-button>
       </template>
     </PageHeader>
@@ -151,12 +162,12 @@ onMounted(async () => {
     </section>
 
     <section class="filter-bar">
-      <el-input v-model="keyword" class="search-input" clearable placeholder="搜索评价编号、任务、评价人或被评价人" :prefix-icon="Search" />
-      <el-select v-model="ratingFilter" class="select">
-        <el-option v-for="item in ratingOptions" :key="item" :label="item === '全部' ? '全部星级' : item" :value="item" />
+      <el-input v-model="keyword" class="search-input" clearable :placeholder="t('adminEval.searchPlaceholder')" :aria-label="t('adminEval.searchPlaceholder')" :prefix-icon="Search" />
+      <el-select v-model="ratingBucket" class="select" :aria-label="t('adminEval.filterAllRating')">
+        <el-option v-for="item in ratingOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
       <div class="filter-spacer"></div>
-      <span class="filter-result">共 {{ filteredEvaluations.length }} 条评价</span>
+      <span class="filter-result">{{ t('adminEval.filterResult', { n: filteredEvaluations.length }) }}</span>
     </section>
 
     <section class="evaluation-grid">
@@ -165,7 +176,7 @@ onMounted(async () => {
           <div class="eval-person">
             <el-avatar :size="34" class="avatar-soft">{{ item.reviewer.slice(0, 1) }}</el-avatar>
             <div>
-              <strong>{{ item.reviewer }}<span>评价了</span>{{ item.reviewee }}</strong>
+              <strong>{{ localizePerson(item.reviewer) }}<span>{{ t('adminEval.reviewedPrefix') }}</span>{{ localizePerson(item.reviewee) }}</strong>
               <p>{{ item.id }} · {{ item.date }}</p>
             </div>
           </div>
@@ -175,10 +186,10 @@ onMounted(async () => {
         <p class="eval-content">{{ item.content }}</p>
 
         <footer class="eval-foot">
-          <span class="eval-task">关联任务：{{ item.taskTitle }}</span>
-          <el-tag v-if="item.verified === 1" type="success" size="small" effect="plain">已核验</el-tag>
+          <span class="eval-task">{{ t('adminEval.taskPrefix') }}{{ item.taskTitle }}</span>
+          <el-tag v-if="item.verified === 1" type="success" size="small" effect="plain">{{ t('adminEval.verified') }}</el-tag>
           <el-button link type="primary" size="small" @click="openDetail(item)">
-            <el-icon><View /></el-icon>详情
+            <el-icon><View /></el-icon>{{ t('adminEval.actionDetail') }}
           </el-button>
         </footer>
       </article>
@@ -186,11 +197,11 @@ onMounted(async () => {
       <EmptyState
         v-if="!pagedEvaluations.length"
         class="eval-empty"
-        title="没有匹配的评价"
-        description="调整关键词或星级筛选后重试。"
+        :title="t('adminEval.emptyTitle')"
+        :description="t('adminEval.emptyDesc')"
         :icon="ChatDotRound"
       >
-        <el-button type="primary" plain @click="resetFilters">重置筛选</el-button>
+        <el-button type="primary" plain @click="resetFilters">{{ t('adminEval.resetFilter') }}</el-button>
       </EmptyState>
     </section>
 
@@ -204,23 +215,23 @@ onMounted(async () => {
       />
     </div>
 
-    <el-dialog v-model="detailVisible" title="评价详情" width="520px">
+    <el-dialog v-model="detailVisible" :title="t('adminEval.detailTitle')" width="520px">
       <div v-if="currentEvaluation" class="detail-body">
         <div class="detail-stars">
           <el-rate :model-value="currentEvaluation.rating" disabled />
-          <span>{{ currentEvaluation.rating }}.0 分</span>
+          <span>{{ currentEvaluation.rating }}.0{{ t('unit.score') }}</span>
         </div>
         <p class="detail-content">“{{ currentEvaluation.content }}”</p>
         <el-descriptions :column="2" size="small" border>
-          <el-descriptions-item label="评价人">{{ currentEvaluation.reviewer }}</el-descriptions-item>
-          <el-descriptions-item label="被评价人">{{ currentEvaluation.reviewee }}</el-descriptions-item>
-          <el-descriptions-item label="关联任务" :span="2">{{ currentEvaluation.taskTitle }}</el-descriptions-item>
-          <el-descriptions-item label="评价编号">{{ currentEvaluation.id }}</el-descriptions-item>
-          <el-descriptions-item label="评价时间">{{ currentEvaluation.date }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminEval.labelReviewer')">{{ currentEvaluation.reviewer }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminEval.labelReviewee')">{{ currentEvaluation.reviewee }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminEval.labelTask')" :span="2">{{ currentEvaluation.taskTitle }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminEval.labelId')">{{ currentEvaluation.id }}</el-descriptions-item>
+          <el-descriptions-item :label="t('adminEval.labelDate')">{{ currentEvaluation.date }}</el-descriptions-item>
         </el-descriptions>
       </div>
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button @click="detailVisible = false">{{ t('adminEval.close') }}</el-button>
         <el-button
           type="primary"
           plain
@@ -228,7 +239,7 @@ onMounted(async () => {
           :disabled="currentEvaluation?.verified === 1"
           @click="verifyCurrent"
         >
-          {{ currentEvaluation?.verified === 1 ? '已核验' : '标记已核验' }}
+          {{ currentEvaluation?.verified === 1 ? t('adminEval.verified') : t('adminEval.markVerified') }}
         </el-button>
       </template>
     </el-dialog>

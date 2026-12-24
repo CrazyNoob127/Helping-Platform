@@ -59,8 +59,21 @@ mvn spring-boot:run
 
 启动成功后：
 
-- 接口地址：`http://localhost:8080/api/...`
-- 接口文档：`http://localhost:8080/swagger-ui.html`
+- 端口：默认 **8081**（原 8080 已被其他服务占用，见 `application.yml` 的 `server.port: ${SERVER_PORT:8081}`）
+- 接口地址：`http://localhost:8081/api/...`
+- 接口文档：`http://localhost:8081/swagger-ui.html`
+
+端口冲突时的覆盖方式：
+
+```bash
+# 环境变量
+SERVER_PORT=8090 mvn spring-boot:run
+# 启动参数（推荐用于临时排查）
+mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=8090
+java -jar target/helpinghand-1.0.0.jar --server.port=8090
+```
+
+跨域白名单在 `application.yml` 的 `app.cors.allowed-origin-patterns` 中集中配置，已包含新前端端口 5174 与旧端口 5173。
 
 打包运行：
 
@@ -74,10 +87,10 @@ java -jar target/helpinghand-1.0.0.jar
 ```bash
 cd ../helpinghand-platform
 npm install
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5174（原 5173 已被占用）
 ```
 
-前端 `vite.config.ts` 已把 `/api` 代理到 `http://localhost:8080`，`.env.development` 中 `VITE_USE_MOCK=false`，因此开发模式直接读后端数据。
+前端 `vite.config.ts` 从环境变量读取端口与代理目标：`VITE_DEV_PORT=5174`、`VITE_PROXY_TARGET=http://localhost:8081`（均在 `.env.development`），`.env.development` 中 `VITE_USE_MOCK=false`，因此开发模式直接读后端数据。接口前缀仍为 `/api`，业务代码不需要改任何地址。
 
 演示账号：
 

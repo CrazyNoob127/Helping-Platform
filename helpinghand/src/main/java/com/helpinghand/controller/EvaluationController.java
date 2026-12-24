@@ -28,7 +28,7 @@ public class EvaluationController {
     @Operation(summary = "提交评价")
     @PostMapping
     public Result<UserEvaluation> submit(@RequestBody EvaluationRequest request) {
-        return Result.success("评价成功", evaluationService.submit(request));
+        return Result.success("evaluation.success", evaluationService.submit(request));
     }
 
     @Operation(summary = "评价列表（可按被评价人 / 评价人筛选）")

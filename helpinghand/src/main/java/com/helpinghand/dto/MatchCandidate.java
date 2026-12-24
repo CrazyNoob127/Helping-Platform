@@ -47,4 +47,13 @@ public class MatchCandidate {
 
     /** 推荐理由 */
     private List<String> reasons;
+
+    /** 候选伙伴登记的沟通语言标签（用户原文） */
+    private List<String> langTags;
+
+    /** 是否命中本次语言条件 */
+    private Boolean langMatched;
+
+    /** 语言匹配说明（按请求语言返回） */
+    private String langMatchNote;
 }

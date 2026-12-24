@@ -24,10 +24,10 @@ public class AuthService {
         SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
                 .eq(SysUser::getAccount, request.getAccount().trim()));
         if (user == null || !user.getPassword().equals(request.getPassword())) {
-            throw new BusinessException("账号或密码不正确");
+            throw new BusinessException("auth.badCredentials");
         }
         if ("冻结".equals(user.getStatus())) {
-            throw new BusinessException("账号已被冻结，请联系平台运营");
+            throw new BusinessException("auth.accountFrozen");
         }
         String token = tokenStore.issue(user.getId());
         return new LoginResponse(

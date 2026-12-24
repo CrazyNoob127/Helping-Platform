@@ -144,6 +144,13 @@ body {
   border-radius: var(--radius-sm);
   font-weight: var(--weight-medium);
 }
+/* icon 与文字之间留出稳定间距，避免英文长标签时图标压字 */
+.el-button {
+  column-gap: 4px;
+}
+.el-button > span > .el-icon {
+  margin-right: 6px;
+}
 .el-button--primary {
   box-shadow: none;
 }
@@ -233,6 +240,56 @@ body {
 }
 .el-dropdown-menu__item {
   font-size: var(--text-sm);
+}
+/* ---------------- 无障碍补充：表单错误 / 标签 / 只读提示 ---------------- */
+/* Element Plus 的表单项错误提示自带 role="alert"，这里补对比度与可读字号 */
+.el-form-item__error {
+  color: var(--color-danger);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+.el-form-item__label {
+  color: var(--color-text-secondary);
+}
+/* 必填星号不只靠颜色：同时带上读屏可读的“必填”说明（由 aria-required 承担语义）
+   文案随语言切换，通过 html[lang] 上的自定义属性注入，避免中英混排 */
+.el-form-item.is-required .el-form-item__label::after {
+  content: var(--required-suffix, '（必填）');
+  margin-left: 2px;
+  color: var(--color-danger);
+  font-size: 10px;
+  font-weight: 600;
+}
+html[lang='zh-CN'] { --required-suffix: '（必填）'; }
+html[lang='en-US'] { --required-suffix: ' (required)'; }
+/* primary 标签文字改为深一档，保证 11px 小字也 ≥ 4.5:1 */
+.el-tag.el-tag--primary {
+  color: var(--color-primary-dark);
+  background: var(--color-primary-soft);
+  border-color: #f0cdbe;
+}
+.el-tag.el-tag--warning {
+  color: var(--color-warning-ink);
+  background: var(--color-warning-soft);
+}
+.el-tag.el-tag--success {
+  color: var(--color-success);
+  background: var(--color-success-soft);
+}
+.el-tag.el-tag--danger {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+.el-tag.el-tag--info {
+  color: var(--color-info);
+  background: var(--color-info-soft);
+}
+/* 表格内可点击任务单元格：鼠标手型 + 焦点环由 a11y.scss 统一提供 */
+.el-table .task-cell {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
 }
 
 /* ---------------- 路由切换过渡 ---------------- */

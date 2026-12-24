@@ -11,6 +11,8 @@ export interface HelpTask {
   publisher: string
   description: string
   tags: string[]
+  /** 沟通语言标签（用户自由填写，原文展示） */
+  langTags?: string[]
   createdAt: string
   status: '招募中' | '进行中' | '已完成'
 }

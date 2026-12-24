@@ -56,6 +56,15 @@ public class RewardTask {
     @TableField(exist = false)
     private List<String> tags;
 
+    /** 数据库中的逗号分隔沟通语言标签（用户自由填写），不直接返回给前端 */
+    @JsonIgnore
+    @TableField("lang_tags")
+    private String langTagsText;
+
+    /** 前端使用的沟通语言标签数组（用户原文，最多 5 个；未填写时为空数组） */
+    @TableField(exist = false)
+    private List<String> langTags;
+
     private String createdAt;
 
     private String status;

@@ -30,7 +30,7 @@ public class AuthController {
     @Operation(summary = "登录")
     @PostMapping("/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        return Result.success("登录成功", authService.login(request));
+        return Result.success("auth.loginSuccess", authService.login(request));
     }
 
     @Operation(summary = "退出登录")
@@ -52,6 +52,6 @@ public class AuthController {
     @Operation(summary = "注册（前端暂无注册页，保留接口）")
     @PostMapping("/register")
     public Result<SysUser> register(@RequestBody SysUser user) {
-        return Result.success("注册成功", userService.register(user));
+        return Result.success("auth.registerSuccess", userService.register(user));
     }
 }

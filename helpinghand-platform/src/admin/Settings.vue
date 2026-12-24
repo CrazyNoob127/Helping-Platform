@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useI18n } from 'vue-i18n'
 import { Setting, Connection, Bell, Lock, Check, Key } from '@element-plus/icons-vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import { changeAdminPassword, fetchConfig, saveConfig, type PlatformConfig } from '../api/admin'
+import { formatDateTime } from '../utils/locale-format'
+
+const { t } = useI18n()
 
 /** 与后端 sys_config 的默认值保持一致 */
 const DEFAULTS: PlatformConfig = {
@@ -26,11 +30,11 @@ const DEFAULTS: PlatformConfig = {
 }
 
 const form = reactive({
-  platformName: DEFAULTS.platformName,
-  slogan: DEFAULTS.slogan,
-  servicePhone: DEFAULTS.servicePhone,
-  serviceEmail: DEFAULTS.serviceEmail,
-  serviceTime: DEFAULTS.serviceTime,
+  platformName: DEFAULTS.platformName as string,
+  slogan: DEFAULTS.slogan as string,
+  servicePhone: DEFAULTS.servicePhone as string,
+  serviceEmail: DEFAULTS.serviceEmail as string,
+  serviceTime: DEFAULTS.serviceTime as string,
   weightDistance: 35,
   weightSkill: 30,
   weightRating: 15,
@@ -77,16 +81,20 @@ function applyConfig(config: PlatformConfig) {
   form.reviewAudit = bool('reviewAudit')
 }
 
+function stamp() {
+  updatedAt.value = formatDateTime(new Date())
+}
+
 async function load() {
   loading.value = true
   try {
     const config = await fetchConfig()
     if (Object.keys(config).length) {
       applyConfig(config)
-      updatedAt.value = new Date().toLocaleString('zh-CN', { hour12: false })
+      stamp()
     }
   } catch {
-    ElMessage.warning('配置读取失败，当前显示默认值')
+    ElMessage.warning(t('adminSettings.toastLoadFail'))
   } finally {
     loading.value = false
   }
@@ -96,7 +104,7 @@ onMounted(load)
 
 async function save() {
   if (!weightValid.value) {
-    ElMessage.warning(`五维权重之和必须为 100%，当前为 ${weightTotal.value}%`)
+    ElMessage.warning(t('adminSettings.toastWeightInvalid', { n: weightTotal.value }))
     return
   }
   saving.value = true
@@ -121,10 +129,10 @@ async function save() {
     }
     const saved = await saveConfig(payload)
     applyConfig(saved)
-    updatedAt.value = new Date().toLocaleString('zh-CN', { hour12: false })
-    ElMessage.success('设置已保存到数据库，智能匹配将按新权重运行')
+    stamp()
+    ElMessage.success(t('adminSettings.toastSave'))
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '保存失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : t('adminSettings.toastSaveFail'))
   } finally {
     saving.value = false
   }
@@ -132,7 +140,7 @@ async function save() {
 
 function reset() {
   applyConfig(DEFAULTS)
-  ElMessage.info('已恢复默认参数，点击「保存设置」后写入数据库')
+  ElMessage.info(t('adminSettings.toastReset'))
 }
 
 /* ===================== 修改管理员密码 ===================== */
@@ -149,24 +157,24 @@ function openPwd() {
 
 async function submitPassword() {
   if (!pwdForm.oldPassword || !pwdForm.newPassword) {
-    ElMessage.warning('请填写原密码与新密码')
+    ElMessage.warning(t('adminSettings.toastPwdEmpty'))
     return
   }
   if (pwdForm.newPassword.length < 6) {
-    ElMessage.warning('新密码至少 6 位')
+    ElMessage.warning(t('adminSettings.toastPwdShort'))
     return
   }
   if (pwdForm.newPassword !== pwdForm.confirm) {
-    ElMessage.warning('两次输入的新密码不一致')
+    ElMessage.warning(t('adminSettings.toastPwdMismatch'))
     return
   }
   pwdSaving.value = true
   try {
     await changeAdminPassword(pwdForm.oldPassword, pwdForm.newPassword)
-    ElMessage.success('密码已更新，下次登录请使用新密码')
+    ElMessage.success(t('adminSettings.toastPwdSaved'))
     pwdVisible.value = false
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '密码修改失败')
+    ElMessage.error(error instanceof Error ? error.message : t('adminSettings.toastPwdFail'))
   } finally {
     pwdSaving.value = false
   }
@@ -176,14 +184,14 @@ async function submitPassword() {
 <template>
   <div class="page-wrap">
     <PageHeader
-      title="系统设置"
-      description="维护平台基础信息与智能匹配参数，配置项与后续 Java 配置中心一一对应。"
-      :breadcrumb="[{ label: '管理端', to: '/admin/dashboard' }, { label: '系统设置' }]"
+      :title="t('adminSettings.title')"
+      :description="t('adminSettings.desc')"
+      :breadcrumb="[{ label: t('adminDashboard.breadcrumbAdmin'), to: '/admin/dashboard' }, { label: t('adminSettings.title') }]"
     >
       <template #actions>
-        <el-button @click="reset">恢复默认</el-button>
+        <el-button @click="reset">{{ t('adminSettings.resetDefault') }}</el-button>
         <el-button type="primary" :loading="saving" @click="save">
-          <el-icon><Check /></el-icon> 保存设置
+          <el-icon><Check /></el-icon> {{ t('adminSettings.save') }}
         </el-button>
       </template>
     </PageHeader>
@@ -193,26 +201,27 @@ async function submitPassword() {
         <header class="setting-head">
           <span class="setting-icon"><el-icon><Setting /></el-icon></span>
           <div>
-            <h3>平台基础信息</h3>
-            <p>展示在用户端与管理端的品牌信息</p>
+            <h3>{{ t('adminSettings.brandTitle') }}</h3>
+            <p>{{ t('adminSettings.brandDesc') }}</p>
           </div>
         </header>
         <el-form label-position="top" class="setting-form">
-          <el-form-item label="平台名称">
-            <el-input v-model="form.platformName" maxlength="20" show-word-limit />
+          <el-form-item :label="t('adminSettings.platformName')">
+            <el-input v-model="form.platformName" maxlength="20" show-word-limit :placeholder="t('adminSettings.platformNamePlaceholder')" />
           </el-form-item>
-          <el-form-item label="宣传语">
-            <el-input v-model="form.slogan" maxlength="24" show-word-limit />
+          <el-form-item :label="t('adminSettings.slogan')">
+            <el-input v-model="form.slogan" maxlength="24" show-word-limit :placeholder="t('adminSettings.sloganPlaceholder')" />
           </el-form-item>
+          <p class="brand-hint">{{ t('adminSettings.brandHint') }}</p>
           <div class="form-row">
-            <el-form-item label="客服电话">
+            <el-form-item :label="t('adminSettings.servicePhone')">
               <el-input v-model="form.servicePhone" />
             </el-form-item>
-            <el-form-item label="服务时间">
+            <el-form-item :label="t('adminSettings.serviceTime')">
               <el-input v-model="form.serviceTime" />
             </el-form-item>
           </div>
-          <el-form-item label="客服邮箱">
+          <el-form-item :label="t('adminSettings.serviceEmail')">
             <el-input v-model="form.serviceEmail" />
           </el-form-item>
         </el-form>
@@ -222,37 +231,37 @@ async function submitPassword() {
         <header class="setting-head">
           <span class="setting-icon green"><el-icon><Connection /></el-icon></span>
           <div>
-            <h3>智能匹配参数</h3>
-            <p>五个维度权重之和需等于 100%，保存后算法即时生效</p>
+            <h3>{{ t('adminSettings.matchTitle') }}</h3>
+            <p>{{ t('adminSettings.matchDesc') }}</p>
           </div>
           <el-tag :type="weightValid ? 'success' : 'danger'" size="small" effect="light" class="weight-tag">
-            合计 {{ weightTotal }}%
+            {{ t('adminSettings.weightTotal', { n: weightTotal }) }}
           </el-tag>
         </header>
 
         <div class="slider-block">
           <div class="slider-row">
-            <label>模拟距离</label>
+            <label>{{ t('adminSettings.wDistance') }}</label>
             <el-slider v-model="form.weightDistance" :min="0" :max="100" :step="5" show-stops />
             <span>{{ form.weightDistance }}%</span>
           </div>
           <div class="slider-row">
-            <label>技能匹配</label>
+            <label>{{ t('adminSettings.wSkill') }}</label>
             <el-slider v-model="form.weightSkill" :min="0" :max="100" :step="5" show-stops />
             <span>{{ form.weightSkill }}%</span>
           </div>
           <div class="slider-row">
-            <label>用户评价</label>
+            <label>{{ t('adminSettings.wRating') }}</label>
             <el-slider v-model="form.weightRating" :min="0" :max="100" :step="5" show-stops />
             <span>{{ form.weightRating }}%</span>
           </div>
           <div class="slider-row">
-            <label>历史完成率</label>
+            <label>{{ t('adminSettings.wCompleted') }}</label>
             <el-slider v-model="form.weightCompleted" :min="0" :max="100" :step="5" show-stops />
             <span>{{ form.weightCompleted }}%</span>
           </div>
           <div class="slider-row">
-            <label>空闲状态</label>
+            <label>{{ t('adminSettings.wIdle') }}</label>
             <el-slider v-model="form.weightIdle" :min="0" :max="100" :step="5" show-stops />
             <span>{{ form.weightIdle }}%</span>
           </div>
@@ -260,21 +269,21 @@ async function submitPassword() {
 
         <div class="threshold-block">
           <div class="threshold-head">
-            <span>推荐分数阈值</span>
-            <strong>{{ form.matchThreshold }} 分</strong>
+            <span>{{ t('adminSettings.threshold') }}</span>
+            <strong>{{ t('adminSettings.thresholdScore', { n: form.matchThreshold }) }}</strong>
           </div>
           <el-slider v-model="form.matchThreshold" :min="50" :max="95" :step="1" />
-          <p class="threshold-tip">得分低于阈值的候选用户不会作为推荐结果展示。</p>
+          <p class="threshold-tip">{{ t('adminSettings.thresholdTip') }}</p>
         </div>
 
         <div class="switch-list">
           <div class="switch-row">
-            <div><strong>自动匹配</strong><span>发布悬赏后自动触发一次智能匹配</span></div>
-            <el-switch v-model="form.autoMatch" />
+            <div><strong>{{ t('adminSettings.autoMatch') }}</strong><span>{{ t('adminSettings.autoMatchDesc') }}</span></div>
+            <el-switch v-model="form.autoMatch" :aria-label="t('adminSettings.autoMatch')" />
           </div>
           <div class="switch-row">
-            <div><strong>紧急优先</strong><span>紧急任务在候选排序中优先展示</span></div>
-            <el-switch v-model="form.urgentFirst" />
+            <div><strong>{{ t('adminSettings.urgentFirst') }}</strong><span>{{ t('adminSettings.urgentFirstDesc') }}</span></div>
+            <el-switch v-model="form.urgentFirst" :aria-label="t('adminSettings.urgentFirst')" />
           </div>
         </div>
       </section>
@@ -283,22 +292,22 @@ async function submitPassword() {
         <header class="setting-head">
           <span class="setting-icon orange"><el-icon><Bell /></el-icon></span>
           <div>
-            <h3>消息与通知</h3>
-            <p>控制运营通知与数据推送</p>
+            <h3>{{ t('adminSettings.notifyTitle') }}</h3>
+            <p>{{ t('adminSettings.notifyDesc') }}</p>
           </div>
         </header>
         <div class="switch-list">
           <div class="switch-row">
-            <div><strong>站内消息推送</strong><span>任务状态变化时通知相关用户</span></div>
-            <el-switch v-model="form.messagePush" />
+            <div><strong>{{ t('adminSettings.pushSwitch') }}</strong><span>{{ t('adminSettings.pushSwitchDesc') }}</span></div>
+            <el-switch v-model="form.messagePush" :aria-label="t('adminSettings.pushSwitch')" />
           </div>
           <div class="switch-row">
-            <div><strong>运营日报</strong><span>每日 09:00 汇总昨日平台数据</span></div>
-            <el-switch v-model="form.dailyReport" />
+            <div><strong>{{ t('adminSettings.dailyReport') }}</strong><span>{{ t('adminSettings.dailyReportDesc') }}</span></div>
+            <el-switch v-model="form.dailyReport" :aria-label="t('adminSettings.dailyReport')" />
           </div>
           <div class="switch-row">
-            <div><strong>评价人工复核</strong><span>低于 3 星的评价进入人工核验队列</span></div>
-            <el-switch v-model="form.reviewAudit" />
+            <div><strong>{{ t('adminSettings.reviewAudit') }}</strong><span>{{ t('adminSettings.reviewAuditDesc') }}</span></div>
+            <el-switch v-model="form.reviewAudit" :aria-label="t('adminSettings.reviewAudit')" />
           </div>
         </div>
       </section>
@@ -307,44 +316,45 @@ async function submitPassword() {
         <header class="setting-head">
           <span class="setting-icon purple"><el-icon><Lock /></el-icon></span>
           <div>
-            <h3>安全与演示说明</h3>
-            <p>当前为概念展示阶段</p>
+            <h3>{{ t('adminSettings.securityTitle') }}</h3>
+            <p>{{ t('adminSettings.securityDesc') }}</p>
           </div>
         </header>
         <ul class="notice-list">
-          <li>仅使用账号密码登录，不开放注册、实名认证与第三方登录。</li>
-          <li>不接入真实地图、GPS、支付、短信等外部服务，区域与距离均为模拟数据。</li>
-          <li>配置保存在 MySQL 的 <code>sys_config</code> 表，保存后用户端与匹配算法立即使用新值。</li>
-          <li>用户、任务、订单、评价、消息数据全部来自数据库，可在对应管理页直接查看。</li>
+          <li>{{ t('adminSettings.notice1') }}</li>
+          <li>{{ t('adminSettings.notice2') }}</li>
+          <li>{{ t('adminSettings.notice3') }}</li>
+          <li>{{ t('adminSettings.notice4') }}</li>
         </ul>
         <el-button class="security-btn" plain @click="openPwd">
-          <el-icon><Key /></el-icon> 修改管理员密码
+          <el-icon><Key /></el-icon> {{ t('adminSettings.changePassword') }}
         </el-button>
-        <p v-if="updatedAt" class="updated-at">最近加载时间：{{ updatedAt }}</p>
+        <p v-if="updatedAt" class="updated-at">{{ t('adminSettings.updatedAt', { time: updatedAt }) }}</p>
       </section>
     </div>
 
-    <el-dialog v-model="pwdVisible" title="修改管理员密码" width="420px" append-to-body>
+    <el-dialog v-model="pwdVisible" :title="t('adminSettings.pwdTitle')" width="420px" append-to-body>
       <el-form label-position="top">
-        <el-form-item label="原密码">
-          <el-input v-model="pwdForm.oldPassword" type="password" show-password placeholder="请输入当前密码" />
+        <el-form-item :label="t('adminSettings.oldPassword')">
+          <el-input v-model="pwdForm.oldPassword" type="password" show-password :placeholder="t('adminSettings.oldPasswordPlaceholder')" />
         </el-form-item>
-        <el-form-item label="新密码">
-          <el-input v-model="pwdForm.newPassword" type="password" show-password placeholder="至少 6 位" />
+        <el-form-item :label="t('adminSettings.newPassword')">
+          <el-input v-model="pwdForm.newPassword" type="password" show-password :placeholder="t('adminSettings.newPasswordPlaceholder')" />
         </el-form-item>
-        <el-form-item label="确认新密码">
-          <el-input v-model="pwdForm.confirm" type="password" show-password placeholder="再次输入新密码" />
+        <el-form-item :label="t('adminSettings.confirmPassword')">
+          <el-input v-model="pwdForm.confirm" type="password" show-password :placeholder="t('adminSettings.confirmPasswordPlaceholder')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="pwdVisible = false">取消</el-button>
-        <el-button type="primary" :loading="pwdSaving" @click="submitPassword">确认修改</el-button>
+        <el-button @click="pwdVisible = false">{{ t('adminSettings.cancel') }}</el-button>
+        <el-button type="primary" :loading="pwdSaving" @click="submitPassword">{{ t('adminSettings.confirmChange') }}</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <style scoped lang="scss">
+.brand-hint { margin: -6px 0 12px; color: var(--color-text-muted); font-size: 10px; line-height: 1.7; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
 
 .setting-card {

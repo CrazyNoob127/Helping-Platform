@@ -64,7 +64,7 @@ public class AdminController {
     @Operation(summary = "修改用户状态")
     @PatchMapping("/users/{id}/status")
     public Result<SysUser> updateUserStatus(@PathVariable String id, @RequestBody Map<String, String> body) {
-        return Result.success("状态已更新", adminService.updateUserStatus(id, body.get("status")));
+        return Result.success("admin.statusUpdated", adminService.updateUserStatus(id, body.get("status")));
     }
 
     @Operation(summary = "任务列表")
@@ -78,7 +78,7 @@ public class AdminController {
     @Operation(summary = "修改任务状态")
     @PatchMapping("/tasks/{id}/status")
     public Result<RewardTask> updateTaskStatus(@PathVariable String id, @RequestBody Map<String, String> body) {
-        return Result.success("状态已更新", adminService.updateTaskStatus(id, body.get("status")));
+        return Result.success("admin.statusUpdated", adminService.updateTaskStatus(id, body.get("status")));
     }
 
     @Operation(summary = "订单列表")
@@ -102,7 +102,7 @@ public class AdminController {
     @Operation(summary = "核验评价")
     @PatchMapping("/evaluations/{id}/verify")
     public Result<UserEvaluation> verifyEvaluation(@PathVariable String id) {
-        return Result.success("评价已核验", evaluationService.verify(id));
+        return Result.success("evaluation.verified", evaluationService.verify(id));
     }
 
     @Operation(summary = "分类统计")
@@ -120,13 +120,13 @@ public class AdminController {
     @Operation(summary = "保存平台配置（权重合计必须为 100%）")
     @PutMapping("/config")
     public Result<Map<String, String>> saveConfig(@RequestBody Map<String, String> body) {
-        return Result.success("设置已保存", configService.save(body));
+        return Result.success("config.saved", configService.save(body));
     }
 
     @Operation(summary = "修改当前管理员密码")
     @PostMapping("/password")
     public Result<Map<String, Object>> changePassword(@RequestBody Map<String, String> body) {
-        return Result.success("密码已更新",
+        return Result.success("admin.passwordUpdated",
                 adminService.changePassword(CurrentUser.get(), body.get("oldPassword"), body.get("newPassword")));
     }
 
@@ -135,6 +135,6 @@ public class AdminController {
     public Result<Map<String, Object>> notifyUser(@PathVariable String id,
                                                   @RequestBody(required = false) Map<String, String> body) {
         String content = body == null ? null : body.get("content");
-        return Result.success("提醒已发送", adminService.notifyUser(id, content));
+        return Result.success("admin.notifySent", adminService.notifyUser(id, content));
     }
 }

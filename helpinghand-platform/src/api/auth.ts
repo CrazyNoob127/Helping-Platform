@@ -1,5 +1,6 @@
 /* 认证接口：对接 Spring Boot /api/auth */
 import request, { USE_MOCK, type ApiResult } from './request'
+import { translate } from '@/i18n'
 
 export interface LoginPayload {
   account: string
@@ -38,7 +39,7 @@ export async function login(payload: LoginPayload): Promise<LoginResult> {
   if (USE_MOCK) {
     await new Promise((resolve) => window.setTimeout(resolve, 300))
     if (!payload.account || !payload.password) {
-      throw new Error('请输入账号和密码')
+      throw new Error(translate('auth.errorEmpty'))
     }
     return { ...MOCK_LOGIN, account: payload.account }
   }

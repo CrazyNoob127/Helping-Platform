@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 interface Facet {
   label: string
@@ -13,9 +14,13 @@ const props = withDefaults(defineProps<{
   inline?: boolean
 }>(), {
   facets: () => [],
-  label: '综合匹配',
+  label: '',
   inline: false
 })
+
+const { t } = useI18n()
+const displayLabel = computed(() => props.label || t('common.matchScore'))
+const ariaLabel = computed(() => t('common.matchScoreAria', { label: displayLabel.value, score: props.score }))
 
 const tone = computed(() => {
   if (props.score >= 88) return 'high'
@@ -25,19 +30,19 @@ const tone = computed(() => {
 </script>
 
 <template>
-  <div class="match-score" :class="[tone, { inline }]">
+  <div class="match-score" :class="[tone, { inline }]" role="group" :aria-label="ariaLabel">
     <div class="score-main">
-      <span class="score-label">{{ label }}</span>
+      <span class="score-label">{{ displayLabel }}</span>
       <span class="score-value">{{ score }}<small>%</small></span>
     </div>
-    <div class="score-track">
+    <div class="score-track" aria-hidden="true">
       <span class="score-fill" :style="{ width: `${score}%` }"></span>
     </div>
     <ul v-if="facets.length" class="score-facets">
       <li v-for="facet in facets" :key="facet.label">
         <span>{{ facet.label }}</span>
         <em>{{ facet.value }}</em>
-        <i><b :style="{ width: `${facet.value}%` }"></b></i>
+        <i aria-hidden="true"><b :style="{ width: `${facet.value}%` }"></b></i>
       </li>
     </ul>
   </div>
@@ -69,8 +74,8 @@ const tone = computed(() => {
   transition: width var(--transition-slow);
 }
 .high .score-value { color: var(--color-success); }
-.high .score-fill { background: linear-gradient(90deg, #9aa877, var(--color-success)); }
-.low .score-value { color: #b8861a; }
+.high .score-fill { background: linear-gradient(90deg, #9aa877, var(--color-success-fill)); }
+.low .score-value { color: #8a6414; }
 .low .score-fill { background: linear-gradient(90deg, #f0c15a, var(--color-warning)); }
 
 .score-facets {
@@ -86,7 +91,7 @@ const tone = computed(() => {
   align-items: center;
   gap: 8px;
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .score-facets em {
   color: var(--color-text-secondary);

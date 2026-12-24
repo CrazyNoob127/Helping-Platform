@@ -13,6 +13,8 @@ export interface AdminUser {
   publishedCount: number
   status: '正常' | '冻结' | '待审核'
   joinDate: string
+  /** 常用沟通语言标签（用户自由填写，原文展示） */
+  langTags?: string[]
 }
 
 export interface AdminTask {

@@ -253,3 +253,25 @@ INSERT INTO `sys_config` (`config_key`, `config_value`, `remark`, `update_time`)
 ('messagePush',     'true',                '任务状态变化站内通知', '2026-12-20 09:00:00'),
 ('dailyReport',     'true',                '每日运营日报', '2026-12-20 09:00:00'),
 ('reviewAudit',     'false',               '低星评价人工复核', '2026-12-20 09:00:00');
+
+-- ------------------------------------------------------------
+-- 沟通语言标签（用户自由填写的示例值，与 migration_lang_tags.sql 保持一致）
+-- 新库执行 schema.sql 后已有 lang_tags 列，这里只做演示数据回填
+-- ------------------------------------------------------------
+UPDATE `reward_task` SET `lang_tags` = '中文,英语'
+ WHERE `lang_tags` IS NULL AND `id` IN ('DS2026003', 'DS2026010', 'DS2026016', 'DS2026022', 'DS2026023', 'DS2026027', 'DS2026032');
+UPDATE `reward_task` SET `lang_tags` = '中英双语'
+ WHERE `lang_tags` IS NULL AND `id` IN ('DS2026025');
+UPDATE `reward_task` SET `lang_tags` = '粤语,中文'
+ WHERE `lang_tags` IS NULL AND `id` IN ('DS2026007', 'DS2026041', 'DS2026042');
+UPDATE `reward_task` SET `lang_tags` = '手语,中文'
+ WHERE `lang_tags` IS NULL AND `id` IN ('DS2026037');
+UPDATE `reward_task` SET `lang_tags` = '中文'
+ WHERE `lang_tags` IS NULL;
+
+UPDATE `sys_user` SET `lang_tags` = '中文,英语'
+ WHERE `lang_tags` IS NULL AND `id` IN ('U2026001', 'U2026002', 'U2026015', 'U2026024');
+UPDATE `sys_user` SET `lang_tags` = '中文,粤语'
+ WHERE `lang_tags` IS NULL AND `id` IN ('U2026025');
+UPDATE `sys_user` SET `lang_tags` = '中文'
+ WHERE `lang_tags` IS NULL;

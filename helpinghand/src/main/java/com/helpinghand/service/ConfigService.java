@@ -61,7 +61,7 @@ public class ConfigService {
     @Transactional
     public Map<String, String> save(Map<String, String> payload) {
         if (payload == null || payload.isEmpty()) {
-            throw new BusinessException("没有需要保存的设置项");
+            throw new BusinessException("config.empty");
         }
         // 先校验合并后的权重合计，避免存进半套参数
         Map<String, String> merged = all();
@@ -75,11 +75,11 @@ public class ConfigService {
             try {
                 total += Integer.parseInt(merged.get(key));
             } catch (NumberFormatException e) {
-                throw new BusinessException("权重必须是整数");
+                throw new BusinessException("config.weightInteger");
             }
         }
         if (total != 100) {
-            throw new BusinessException("五维权重之和必须为 100%，当前为 " + total + "%");
+            throw new BusinessException("config.weightSum", total);
         }
 
         for (Map.Entry<String, String> entry : payload.entrySet()) {

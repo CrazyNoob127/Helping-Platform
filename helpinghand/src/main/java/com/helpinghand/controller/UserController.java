@@ -61,12 +61,12 @@ public class UserController {
     @Operation(summary = "修改用户信息")
     @PutMapping("/{id}")
     public Result<SysUser> update(@PathVariable String id, @RequestBody SysUser payload) {
-        return Result.success("资料已更新", userService.update(id, payload));
+        return Result.success("user.updated", userService.update(id, payload));
     }
 
     @Operation(summary = "注册用户")
     @PostMapping
     public Result<SysUser> register(@RequestBody SysUser payload) {
-        return Result.success("注册成功", userService.register(payload));
+        return Result.success("auth.registerSuccess", userService.register(payload));
     }
 }

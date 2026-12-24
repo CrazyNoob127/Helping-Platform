@@ -1,26 +1,30 @@
 <script setup lang="ts">
+import { computed, type Component } from 'vue'
 import { Box } from '@element-plus/icons-vue'
-import type { Component } from 'vue'
+import { useI18n } from 'vue-i18n'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   title?: string
   description?: string
   icon?: Component
   size?: 'sm' | 'md'
 }>(), {
-  title: '暂无数据',
+  title: '',
   description: '',
   icon: Box,
   size: 'md'
 })
+
+const { t } = useI18n()
+const displayTitle = computed(() => props.title || t('common.empty'))
 </script>
 
 <template>
-  <div class="empty-state" :class="`is-${size}`">
-    <span class="empty-icon">
+  <div class="empty-state" :class="`is-${size}`" role="group" :aria-label="displayTitle">
+    <span class="empty-icon" aria-hidden="true">
       <el-icon><component :is="icon" /></el-icon>
     </span>
-    <strong>{{ title }}</strong>
+    <strong>{{ displayTitle }}</strong>
     <p v-if="description">{{ description }}</p>
     <div v-if="$slots.default" class="empty-actions">
       <slot />

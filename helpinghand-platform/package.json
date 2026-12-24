@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:5175": "vite --port 5175 --strictPort",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview"
   },
@@ -16,10 +17,13 @@
     "pinia": "^2.3.0",
     "vue": "^3.5.13",
     "vue-echarts": "^7.0.3",
+    "vue-i18n": "^11.6.0",
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^5.2.1",
+    "@vue/tsconfig": "^0.7.0",
     "sass": "^1.83.4",
     "typescript": "~5.7.2",
     "vite": "^6.0.7",

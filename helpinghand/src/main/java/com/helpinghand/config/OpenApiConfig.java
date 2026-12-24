@@ -6,7 +6,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Swagger / OpenAPI 文档配置，启动后访问 http://localhost:8080/swagger-ui.html
+ * Swagger / OpenAPI 文档配置。
+ * 访问路径固定为 /swagger-ui.html，端口随 server.port 变化：
+ * 原 http://localhost:8080/swagger-ui.html → 现 http://localhost:8081/swagger-ui.html
  */
 @Configuration
 public class OpenApiConfig {

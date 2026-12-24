@@ -2,6 +2,7 @@
 import request, { USE_MOCK, type ApiResult } from './request'
 import { allTasks, type HelpTask } from '../mock/tasks'
 import { categories } from '../mock/home'
+import { taskMatchesLang } from '../utils/lang-tags'
 
 export interface TaskQuery {
   keyword?: string
@@ -9,6 +10,8 @@ export interface TaskQuery {
   community?: string
   urgency?: string
   status?: string
+  /** 沟通语言关键词（包含任一，宽松匹配）；参数名避开请求层自动附加的界面语言 lang */
+  langTag?: string
   page?: number
   pageSize?: number
 }
@@ -28,7 +31,8 @@ export async function fetchTasks(query: TaskQuery = {}): Promise<PageResult<Help
       const matchCategory = !query.category || query.category === '全部' || item.category === query.category
       const matchCommunity = !query.community || query.community === '全部' || item.location.includes(query.community)
       const matchUrgency = !query.urgency || query.urgency === '全部' || item.urgency === query.urgency
-      return matchKeyword && matchCommunity && matchCategory && matchUrgency
+      const matchLang = !query.langTag || taskMatchesLang(item.langTags, query.langTag)
+      return matchKeyword && matchCommunity && matchCategory && matchUrgency && matchLang
     })
     return { list, total: list.length }
   }

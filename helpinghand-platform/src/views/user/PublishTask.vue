@@ -1,31 +1,47 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { tList } from '@/i18n'
 import {
   Promotion, Location, Clock, Money, InfoFilled, ArrowLeft, MagicStick,
   Tickets, User, Check
 } from '@element-plus/icons-vue'
 import PageHeader from '../../components/common/PageHeader.vue'
 import StatusTag from '../../components/common/StatusTag.vue'
+import LangTagInput from '../../components/common/LangTagInput.vue'
+import LangTags from '../../components/common/LangTags.vue'
 import { categories } from '../../mock/home'
 import { fetchCategories } from '../../api/task'
 import { fetchAllSkills, fetchUsers } from '../../api/user'
 import { useTaskStore } from '../../stores/task'
 import { useUserStore } from '../../stores/user'
+import { resetFormItemErrors, syncFormItemErrors } from '../../utils/a11y'
+import { enumLabel } from '../../i18n/enums'
+import { currentLocale } from '../../i18n'
+import { localizeLocation, localizePerson, localizeRegion, localizeSkill } from '../../i18n/data'
+import { formatNumber } from '../../utils/locale-format'
 
 const router = useRouter()
 const taskStore = useTaskStore()
 const userStore = useUserStore()
+const { t } = useI18n()
 
 const formRef = ref<FormInstance>()
+const formWrapRef = ref<HTMLElement | null>(null)
 const submitting = ref(false)
+/** 错误汇总：存 key + 参数，语言切换后自动重新翻译 */
+const errorState = reactive<{ key: string; params: Record<string, unknown> }>({ key: '', params: {} })
+const errorSummary = computed(() => (errorState.key ? t(errorState.key, errorState.params) : ''))
 
 /* 分类 / 区域 / 技能 / 在线伙伴数均改为从数据库读取，后端不可用时回退到默认值 */
 const categoryOptions = ref<string[]>(categories.map((item) => item.name))
 const regionOptions = ref<string[]>(['阳光社区', '幸福花园', '星河社区', '翠湖苑', '蓝湾小区'])
 const skillOptions = ref<string[]>(['代取快递', '搬运', '电脑维修', '宠物照看', '英语口语', '学习辅导', '陪诊取药', '摄影'])
 const idleHelpers = ref<number | null>(null)
+/** 沟通语言快捷建议：跟随当前语言，点击后按原文写入用户标签 */
+const langSuggestions = computed(() => tList<string>('langTag.suggestions'))
 
 onMounted(async () => {
   try {
@@ -61,64 +77,82 @@ const form = reactive({
   reward: 30,
   urgency: '普通' as '普通' | '紧急',
   description: '',
-  skills: [] as string[]
+  skills: [] as string[],
+  langTags: [] as string[]
 })
 
-const rules: FormRules = {
+// 校验文案用 computed 生成，切换语言后规则提示同步更新
+const rules = computed<FormRules>(() => ({
   title: [
-    { required: true, message: '请填写任务标题', trigger: 'blur' },
-    { min: 4, max: 40, message: '标题长度需在 4 - 40 个字符之间', trigger: 'blur' }
+    { required: true, message: t('publish.validateTitleRequired'), trigger: 'blur' },
+    { min: 4, max: 40, message: t('publish.validateTitleLength'), trigger: 'blur' }
   ],
-  category: [{ required: true, message: '请选择任务分类', trigger: 'change' }],
-  region: [{ required: true, message: '请选择模拟任务区域', trigger: 'change' }],
-  deadline: [{ required: true, message: '请选择期望完成时间', trigger: 'change' }],
-  reward: [{ required: true, message: '请填写悬赏金额', trigger: 'change' }],
+  category: [{ required: true, message: t('publish.validateCategory'), trigger: 'change' }],
+  region: [{ required: true, message: t('publish.validateRegion'), trigger: 'change' }],
+  deadline: [{ required: true, message: t('publish.validateDeadline'), trigger: 'change' }],
+  reward: [{ required: true, message: t('publish.validateReward'), trigger: 'change' }],
   description: [
-    { required: true, message: '请补充任务描述', trigger: 'blur' },
-    { min: 10, message: '描述至少 10 个字符，方便邻居判断是否适合', trigger: 'blur' }
+    { required: true, message: t('publish.validateDescRequired'), trigger: 'blur' },
+    { min: 10, message: t('publish.validateDescMin'), trigger: 'blur' }
   ]
-}
+}))
 
 const deadlineText = computed(() => {
-  if (!form.deadline) return '待选择期望时间'
+  if (!form.deadline) return t('publish.deadlineEmpty')
   const date = new Date(form.deadline.replace(/-/g, '/'))
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  const hour = String(date.getHours()).padStart(2, '0')
-  const minute = String(date.getMinutes()).padStart(2, '0')
-  return `${month}-${day} ${hour}:${minute} 前`
+  const time = new Intl.DateTimeFormat(currentLocale.value === 'en-US' ? 'en-US' : 'zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(date)
+  return t('publish.deadlineBefore', { time })
 })
 
 const previewTask = computed(() => ({
-  title: form.title || '在这里显示你的悬赏标题',
-  desc: form.description || '补充清楚任务内容、时间和注意事项，更容易被合适的伙伴接受。',
-  category: form.category,
+  title: form.title || t('publish.previewTitlePlaceholder'),
+  desc: form.description || t('publish.previewDescPlaceholder'),
+  category: enumLabel(form.category, 'category'),
   reward: form.reward,
   location: form.address ? `${form.region} · ${form.address}` : form.region,
   deadline: deadlineText.value,
   urgency: form.urgency,
-  skills: form.skills.length ? form.skills : [form.category]
+  skills: form.skills.length ? form.skills : [enumLabel(form.category, 'category')],
+  langTags: form.langTags
 }))
 
+const rewardText = computed(() =>
+  currentLocale.value === 'en-US' ? `CNY ${formatNumber(previewTask.value.reward)}` : `¥${formatNumber(previewTask.value.reward)}`
+)
+
 function fillTemplate() {
-  form.title = '帮忙到社区驿站代取一个包裹'
+  form.title = t('publish.sampleTitle')
   form.category = '生活帮助'
   form.region = '阳光社区'
-  form.address = '3号楼'
+  form.address = t('publish.sampleAddress')
   form.reward = 15
   form.urgency = '普通'
-  form.description = '包裹不大但需要有人帮忙从社区驿站取回并放到 3 号楼一楼门口，取件码确认接单后发送。'
+  form.description = t('publish.sampleDesc')
   form.skills = ['代取快递']
+  form.langTags = [currentLocale.value === 'en-US' ? 'Chinese' : '中文']
   const target = new Date(Date.now() + 4 * 60 * 60 * 1000)
   form.deadline = target.toISOString().slice(0, 16).replace('T', ' ')
-  ElMessage.success('已填入示例内容，可直接修改后发布')
+  ElMessage.success(t('publish.filledSample'))
 }
 
 async function handleSubmit() {
   if (!formRef.value) return
+  errorState.key = ''
+  resetFormItemErrors(formWrapRef.value)
   try {
     await formRef.value.validate()
   } catch {
+    // 校验失败：把错误状态同步给读屏，并把焦点送到第一个出错的控件
+    await nextTick()
+    errorState.key = 'publish.errorRequired'
+    const firstInvalid = syncFormItemErrors(formWrapRef.value)
+    firstInvalid?.focus()
     return
   }
   submitting.value = true
@@ -131,12 +165,17 @@ async function handleSubmit() {
       location: previewTask.value.location,
       urgency: form.urgency,
       description: form.description.trim(),
-      tags: form.skills.length ? form.skills : [form.category]
+      tags: form.skills.length ? form.skills : [form.category],
+      langTags: [...form.langTags]
     })
-    ElMessage.success(`发布成功，任务编号 ${task.id}`)
+    ElMessage.success(t('publish.success', { id: task.id }))
     router.push({ path: '/my-tasks', query: { tab: 'published' } })
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '发布失败，请稍后重试')
+    const detail = error instanceof Error ? error.message : t('publish.errorRetry')
+    // 后端提示已按 Accept-Language 本地化，这里作为参数嵌入汇总文案
+    errorState.key = 'publish.failedPrefix'
+    errorState.params = { detail }
+    ElMessage.error(error instanceof Error ? error.message : t('publish.publishFailed'))
   } finally {
     submitting.value = false
   }
@@ -145,97 +184,137 @@ async function handleSubmit() {
 function handleReset() {
   formRef.value?.resetFields()
   form.skills = []
+  form.langTags = []
   form.address = ''
   form.deadline = ''
+  errorState.key = ''
+  resetFormItemErrors(formWrapRef.value)
 }
 </script>
 
 <template>
   <div class="page-wrap">
     <PageHeader
-      title="发布悬赏"
-      description="用一条清晰的悬赏令说明你的需求，平台会按区域、技能标签与信用评分推荐合适的互助伙伴。"
-      :breadcrumb="[{ label: '首页', to: '/home' }, { label: '悬赏大厅', to: '/tasks' }, { label: '发布悬赏' }]"
+      :title="t('publish.title')"
+      :description="t('publish.desc')"
+      :breadcrumb="[
+        { label: t('nav.home'), to: '/home' },
+        { label: t('nav.hall'), to: '/tasks' },
+        { label: t('publish.title') }
+      ]"
     >
       <template #actions>
-        <el-button class="btn-sticker btn-sticker--paper btn-sticker--sm" @click="router.push('/tasks')">
-          <el-icon><ArrowLeft /></el-icon> 返回悬赏大厅
+        <el-button class="btn-sticker btn-sticker--paper btn-sticker--sm" :aria-label="t('publish.backAria')" @click="router.push('/tasks')">
+          <el-icon aria-hidden="true"><ArrowLeft /></el-icon> {{ t('publish.backToHall') }}
         </el-button>
       </template>
     </PageHeader>
 
     <div class="publish-layout">
-      <section class="form-card">
+      <section class="form-card" aria-labelledby="publish-form-title">
         <div class="card-head">
           <div>
-            <h2>悬赏信息</h2>
-            <p>带 <i>*</i> 的为必填项，发布后可在「我的任务」中修改状态</p>
+            <h2 id="publish-form-title">{{ t('publish.formTitle') }}</h2>
+            <p>
+              {{ t('publish.formDescBefore') }} <i aria-hidden="true">*</i><span class="sr-only">{{ t('publish.formDescStar') }}</span> {{ t('publish.formDescAfter') }}
+            </p>
           </div>
-          <el-button text type="primary" size="small" @click="fillTemplate">
-            <el-icon><MagicStick /></el-icon> 填入示例
+          <el-button text type="primary" size="small" :aria-label="t('publish.fillSampleAria')" @click="fillTemplate">
+            <el-icon aria-hidden="true"><MagicStick /></el-icon> {{ t('publish.fillSample') }}
           </el-button>
         </div>
 
-        <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="publish-form">
-          <el-form-item label="任务标题" prop="title">
-            <el-input v-model="form.title" size="large" maxlength="40" show-word-limit placeholder="一句话说明需要什么帮助，例如：帮忙代取一个快递" />
+        <p v-if="errorSummary" class="form-error-summary" role="alert" tabindex="-1">
+          {{ errorSummary }}
+        </p>
+
+        <div ref="formWrapRef">
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          label-position="top"
+          class="publish-form"
+          :aria-busy="submitting"
+          :aria-label="t('publish.formAria')"
+        >
+          <el-form-item :label="t('publish.fieldTitle')" prop="title">
+            <el-input
+              v-model="form.title"
+              size="large"
+              maxlength="40"
+              show-word-limit
+              required
+              aria-required="true"
+              :placeholder="t('publish.titlePlaceholder')"
+            />
           </el-form-item>
 
           <div class="form-row">
-            <el-form-item label="任务分类" prop="category">
-              <el-select v-model="form.category" size="large" class="full">
-                <el-option v-for="item in categoryOptions" :key="item" :label="item" :value="item" />
+            <el-form-item :label="t('publish.fieldCategory')" prop="category">
+              <el-select v-model="form.category" size="large" class="full" :aria-label="t('publish.fieldCategory')" aria-required="true">
+                <el-option v-for="item in categoryOptions" :key="item" :label="enumLabel(item, 'category')" :value="item" />
               </el-select>
             </el-form-item>
-            <el-form-item label="悬赏金额（元）" prop="reward">
-              <el-input-number v-model="form.reward" size="large" :min="5" :max="500" :step="5" class="full" />
+            <el-form-item :label="t('publish.fieldReward')" prop="reward">
+              <el-input-number v-model="form.reward" size="large" :min="5" :max="500" :step="5" class="full" :aria-label="t('publish.fieldReward')" aria-required="true" />
             </el-form-item>
           </div>
 
           <div class="form-row">
-            <el-form-item label="模拟任务区域" prop="region">
-              <el-select v-model="form.region" size="large" class="full">
-                <el-option v-for="region in regionOptions" :key="region" :label="region" :value="region" />
+            <el-form-item :label="t('publish.fieldRegion')" prop="region">
+              <el-select v-model="form.region" size="large" class="full" :aria-label="t('publish.fieldRegion')" aria-required="true">
+                <el-option v-for="region in regionOptions" :key="region" :label="localizeRegion(region)" :value="region" />
               </el-select>
             </el-form-item>
-            <el-form-item label="详细地点（可选）">
-              <el-input v-model="form.address" size="large" placeholder="例如：3号楼 · 一楼大厅" :prefix-icon="Location" />
+            <el-form-item :label="t('publish.fieldAddress')">
+              <el-input
+                v-model="form.address"
+                size="large"
+                :aria-label="t('publish.fieldAddress')"
+                :placeholder="t('publish.addressPlaceholder')"
+                :prefix-icon="Location"
+              />
             </el-form-item>
           </div>
 
           <div class="form-row">
-            <el-form-item label="期望完成时间" prop="deadline">
+            <el-form-item :label="t('publish.fieldDeadline')" prop="deadline">
               <el-date-picker
                 v-model="form.deadline"
                 type="datetime"
                 size="large"
                 class="full"
-                placeholder="选择日期与时间"
+                :aria-label="t('publish.fieldDeadline')"
+                aria-required="true"
+                :placeholder="t('publish.deadlinePlaceholder')"
                 format="YYYY-MM-DD HH:mm"
                 value-format="YYYY-MM-DD HH:mm"
                 :prefix-icon="Clock"
               />
             </el-form-item>
-            <el-form-item label="紧急程度">
-              <el-radio-group v-model="form.urgency" size="large">
-                <el-radio-button label="普通" value="普通" />
-                <el-radio-button label="紧急" value="紧急" />
+            <el-form-item :label="t('publish.fieldUrgency')">
+              <el-radio-group v-model="form.urgency" size="large" :aria-label="t('publish.fieldUrgency')">
+                <el-radio-button :label="enumLabel('普通', 'urgency')" value="普通" />
+                <el-radio-button :label="enumLabel('紧急', 'urgency')" value="紧急" />
               </el-radio-group>
             </el-form-item>
           </div>
 
-          <el-form-item label="任务描述" prop="description">
+          <el-form-item :label="t('publish.fieldDesc')" prop="description">
             <el-input
               v-model="form.description"
               type="textarea"
               :rows="5"
               maxlength="300"
               show-word-limit
-              placeholder="描述任务内容、物品情况、注意事项等，信息越清楚越容易被接受"
+              required
+              aria-required="true"
+              :placeholder="t('publish.descPlaceholder')"
             />
           </el-form-item>
 
-          <el-form-item label="技能要求（可选，回车自定义）">
+          <el-form-item :label="t('publish.fieldSkills')">
             <el-select
               v-model="form.skills"
               multiple
@@ -244,68 +323,94 @@ function handleReset() {
               default-first-option
               size="large"
               class="full"
-              placeholder="例如：代取快递、搬运、线上可做"
+              :aria-label="t('publish.fieldSkills')"
+              :placeholder="t('publish.skillsPlaceholder')"
             >
-              <el-option v-for="skill in skillOptions" :key="skill" :label="skill" :value="skill" />
+              <el-option v-for="skill in skillOptions" :key="skill" :label="localizeSkill(skill)" :value="skill" />
             </el-select>
           </el-form-item>
 
+          <el-form-item :label="t('publish.fieldLangTags')">
+            <LangTagInput
+              v-model="form.langTags"
+              input-id="publish-lang-tags"
+              :suggestions="langSuggestions"
+              :aria-label="t('publish.fieldLangTags')"
+            />
+          </el-form-item>
+
           <div class="form-actions">
-            <el-button size="large" @click="handleReset">重置</el-button>
-            <el-button type="primary" size="large" class="btn-sticker" :loading="submitting" @click="handleSubmit">
-              <el-icon><Promotion /></el-icon> 立即发布悬赏
+            <el-button size="large" :aria-label="t('publish.resetAria')" @click="handleReset">{{ t('publish.reset') }}</el-button>
+            <el-button
+              type="primary"
+              size="large"
+              class="btn-sticker"
+              :loading="submitting"
+              :aria-busy="submitting"
+              :aria-label="t('publish.submitAria')"
+              @click="handleSubmit"
+            >
+              <el-icon aria-hidden="true"><Promotion /></el-icon>
+              {{ submitting ? t('publish.submitting') : t('publish.submit') }}
+              <span v-if="submitting" class="sr-only">{{ t('publish.submittingSr') }}</span>
             </el-button>
           </div>
         </el-form>
+        </div>
       </section>
 
-      <aside class="side-column">
-        <section class="preview-card">
+      <aside class="side-column" :aria-label="t('publish.sideAria')">
+        <section class="preview-card" aria-labelledby="preview-card-title">
           <div class="preview-head">
-            <h3><el-icon><Tickets /></el-icon> 悬赏预览</h3>
-            <span>用户在悬赏大厅看到的样子</span>
+            <h3 id="preview-card-title"><el-icon aria-hidden="true"><Tickets /></el-icon> {{ t('publish.previewTitle') }}</h3>
+            <span>{{ t('publish.previewSub') }}</span>
           </div>
           <div class="preview-task">
             <div class="preview-top">
               <el-tag size="small" effect="light">{{ previewTask.category }}</el-tag>
-              <StatusTag :status="previewTask.urgency" :dot="false" />
+              <StatusTag :status="previewTask.urgency" :dot="false" :prefix="t('task.urgencyPrefix')" />
             </div>
             <strong>{{ previewTask.title }}</strong>
             <p>{{ previewTask.desc }}</p>
             <div class="preview-meta">
-              <span><el-icon><Location /></el-icon>{{ previewTask.location }}</span>
-              <span><el-icon><Clock /></el-icon>{{ previewTask.deadline }}</span>
+              <span><el-icon aria-hidden="true"><Location /></el-icon><span class="sr-only">{{ t('publish.locationPrefix') }}</span>{{ localizeLocation(previewTask.location) }}</span>
+              <span><el-icon aria-hidden="true"><Clock /></el-icon><span class="sr-only">{{ t('publish.deadlinePrefix') }}</span>{{ previewTask.deadline }}</span>
             </div>
             <div class="preview-tags">
-              <el-tag v-for="skill in previewTask.skills" :key="skill" size="small" type="info" effect="plain">{{ skill }}</el-tag>
+              <el-tag v-for="skill in previewTask.skills" :key="skill" size="small" type="info" effect="plain">{{ localizeSkill(skill) }}</el-tag>
+            </div>
+            <div class="preview-langs">
+              <span class="preview-lang-label">{{ t('publish.previewLangLabel') }}</span>
+              <LangTags :tags="previewTask.langTags" :max="3" show-empty size="xs" />
             </div>
             <div class="preview-foot">
               <div class="preview-publisher">
-                <el-avatar :size="26" class="avatar-soft">{{ userStore.avatarText }}</el-avatar>
-                <span>{{ userStore.displayName }}</span>
+                <el-avatar :size="26" class="avatar-soft" aria-hidden="true">{{ userStore.avatarText }}</el-avatar>
+                <span>{{ localizePerson(userStore.displayName) }}</span>
               </div>
-              <div class="preview-reward"><el-icon><Money /></el-icon>¥{{ previewTask.reward }}</div>
+              <div class="preview-reward">
+                <el-icon aria-hidden="true"><Money /></el-icon><span class="sr-only">{{ t('publish.rewardPrefix') }}</span>{{ rewardText }}
+              </div>
             </div>
           </div>
         </section>
 
-        <section class="tips-card">
-          <h3><el-icon><InfoFilled /></el-icon> 发布小贴士</h3>
+        <section class="tips-card" aria-labelledby="publish-tips-title">
+          <h3 id="publish-tips-title"><el-icon aria-hidden="true"><InfoFilled /></el-icon> {{ t('publish.tipsTitle') }}</h3>
           <ul>
-            <li><el-icon><Check /></el-icon>标题说清「帮什么忙」，避免只写“求帮忙”。</li>
-            <li><el-icon><Check /></el-icon>悬赏金额与所需时间、体力相匹配，更容易被接受。</li>
-            <li><el-icon><Check /></el-icon>线下见面建议选择公共场所，避免暴露门牌号细节。</li>
-            <li><el-icon><Check /></el-icon>演示环境不涉及真实支付，悬赏金额仅作展示。</li>
+            <li v-for="tip in (tList<string>('publish.tips'))" :key="tip">
+              <el-icon aria-hidden="true"><Check /></el-icon>{{ tip }}
+            </li>
           </ul>
         </section>
 
-        <section class="capacity-card">
-          <h3><el-icon><User /></el-icon> 当前可匹配伙伴</h3>
+        <section class="capacity-card" aria-labelledby="capacity-card-title">
+          <h3 id="capacity-card-title"><el-icon aria-hidden="true"><User /></el-icon> {{ t('publish.capacityTitle') }}</h3>
           <div class="capacity-row">
             <strong>{{ idleHelpers === null ? '—' : idleHelpers }}</strong>
-            <span>位伙伴空闲可接单</span>
+            <span>{{ t('publish.capacityUnit') }}</span>
           </div>
-          <p>📍 已按任务地点就近匹配附近邻居，发布后可在「智能匹配」查看推荐名单与匹配得分。</p>
+          <p><span aria-hidden="true">📍 </span>{{ t('publish.capacityDesc') }}</p>
         </section>
       </aside>
     </div>
@@ -313,6 +418,14 @@ function handleReset() {
 </template>
 
 <style scoped lang="scss">
+html[lang='en-US'] :deep(.el-form-item__label) {
+  letter-spacing: 0;
+}
+
+html[lang='en-US'] .card-head p {
+  line-height: 1.6;
+}
+
 .publish-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.85fr); gap: 18px; align-items: start; }
 .form-card { position: relative; padding: 22px 24px 24px; border: 1.5px solid #e3d2b4; border-radius: 16px; background: linear-gradient(170deg, #fffdf7, #fbf3e2); box-shadow: var(--shadow-paper); }
 .form-card::before {
@@ -325,6 +438,18 @@ function handleReset() {
 .card-head h2 { margin: 0; color: var(--color-text-primary); font-family: var(--font-slogan); font-size: var(--text-lg); font-weight: 900; }
 .card-head p { margin: 6px 0 0; color: var(--color-text-muted); font-size: var(--text-xs); }
 .card-head p i { color: var(--color-danger); font-style: normal; }
+.form-error-summary {
+  margin: 14px 0 0;
+  padding: 11px 14px;
+  border: 1.5px solid var(--color-danger);
+  border-left-width: 5px;
+  border-radius: 10px;
+  color: #8f3225;
+  background: var(--color-danger-soft);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.7;
+}
 .publish-form { margin-top: 18px; }
 .publish-form :deep(.el-input__wrapper),
 .publish-form :deep(.el-textarea__inner),
@@ -360,7 +485,7 @@ function handleReset() {
   color: var(--color-text-primary);
   font-size: var(--text-base);
 }
-.preview-head span { color: var(--color-text-placeholder); font-size: 10px; }
+.preview-head span { color: var(--color-text-muted); font-size: 11px; }
 .preview-task { padding: 15px; border: 1.5px dashed #d8c39e; border-radius: 12px; background: #fdf6e7; }
 .preview-top { display: flex; gap: 7px; margin-bottom: 10px; }
 .preview-task > strong { display: block; color: var(--color-text-primary); font-size: var(--text-base); line-height: 1.55; }
@@ -374,9 +499,11 @@ function handleReset() {
   font-size: var(--text-xs);
   line-height: 1.75;
 }
-.preview-meta { display: grid; gap: 6px; color: var(--color-text-muted); font-size: 10px; }
+.preview-meta { display: grid; gap: 6px; color: var(--color-text-muted); font-size: 11px; }
 .preview-meta span { display: flex; align-items: center; gap: 5px; }
 .preview-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.preview-langs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; min-width: 0; }
+.preview-lang-label { color: var(--color-text-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .preview-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--color-border-soft); }
 .preview-publisher { display: flex; align-items: center; gap: 7px; color: var(--color-text-secondary); font-size: var(--text-xs); }
 .preview-reward {
