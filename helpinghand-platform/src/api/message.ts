@@ -43,6 +43,11 @@ export async function markAllRead(): Promise<void> {
   await request.put('/message/read-all')
 }
 
+/** 删除会话（仅删除当前登录用户自己的会话记录） */
+export async function deleteConversation(id: string): Promise<void> {
+  await request.delete(`/message/conversations/${encodeURIComponent(id)}`)
+}
+
 export async function sendMessage(conversationId: string, content: string): Promise<ChatMessage> {
   const { data } = await request.post<ApiResult<ChatMessage>>('/message/send', { conversationId, content })
   return data.data

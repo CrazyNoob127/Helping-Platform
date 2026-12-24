@@ -91,7 +91,9 @@ request.interceptors.response.use(
     if (status === 401) {
       ElMessage.error(translate('error.unauthorized'))
       localStorage.removeItem('dashou-user')
-      window.location.href = '/login'
+      // 保留当前目标页，重新登录后可回到原页面；已在登录页时不再追加 redirect
+      const current = `${window.location.pathname}${window.location.search}`
+      window.location.href = current.startsWith('/login') ? '/login' : `/login?redirect=${encodeURIComponent(current)}`
     } else if (status === 403) {
       ElMessage.error(translate('error.forbidden'))
     } else if (status && status >= 500) {

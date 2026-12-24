@@ -28,7 +28,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/api/**")
                 // 概览接口对外公开：登录页尚未登录时也要展示真实统计
-                .excludePathPatterns("/api/auth/login", "/api/auth/register", "/api/overview");
+                // 会话校验由接口自行读取 Authorization；视障免登录发布接口凭匿名凭证访问，不走登录拦截
+                .excludePathPatterns(
+                        "/api/auth/login",
+                        "/api/auth/register",
+                        "/api/auth/session",
+                        "/api/overview",
+                        "/api/accessible/**"
+                );
     }
 
     @Override

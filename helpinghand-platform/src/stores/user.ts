@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { logout as logoutApi } from '../api/auth'
+import { fetchSession, logout as logoutApi } from '../api/auth'
 import { translate } from '../i18n'
 
 const STORAGE_KEY = 'dashou-user'
@@ -41,7 +41,11 @@ export const useUserStore = defineStore('user', () => {
   const nickname = ref(stored?.nickname ?? '')
   const role = ref<'user' | 'admin'>(stored?.role ?? 'user')
   const avatar = ref(stored?.avatar ?? '')
-  const isLoggedIn = ref(Boolean(stored?.account))
+  // 严格登录态：必须同时具备 account 与非空 token，二者缺一都按未登录处理
+  const isLoggedIn = ref(Boolean(stored?.account && stored?.token))
+  // 本页面生命周期内是否已向后端确认过 token 有效；页面刷新后会重新校验
+  const sessionVerified = ref(false)
+  let sessionCheckPromise: Promise<boolean> | null = null
 
   const displayName = computed(() => nickname.value || account.value || translate('common.demoUser'))
   const avatarText = computed(() => (avatar.value || displayName.value).slice(0, 1).toUpperCase())
@@ -84,16 +88,71 @@ export const useUserStore = defineStore('user', () => {
     nickname.value = data.nickname ?? ''
     role.value = data.role ?? 'user'
     avatar.value = data.avatar ?? ''
-    isLoggedIn.value = true
+    isLoggedIn.value = Boolean(account.value && token.value)
+    sessionVerified.value = isLoggedIn.value
+    if (isLoggedIn.value) persist()
+    else clearLocalSession()
+  }
+
+  /** 仅清理本地会话（不调用退出接口），用于 token 失效 / 401 等场景 */
+  function clearLocalSession() {
+    account.value = ''
+    token.value = ''
+    userId.value = ''
+    nickname.value = ''
+    role.value = 'user'
+    avatar.value = ''
+    isLoggedIn.value = false
+    sessionVerified.value = false
+    sessionCheckPromise = null
     persist()
   }
 
-  /** 兼容旧调用：仅更新账号显示名 */
+  /**
+   * 路由守卫使用：确认当前登录态有效。
+   * 本地只存有 account 没有 token、后端已注销或服务重启导致 token 失效、token 被篡改时都会返回 false 并清理本地会话。
+   * 同一页面生命周期只成功校验一次；并发调用复用同一个 Promise。
+   */
+  async function ensureSessionValid(): Promise<boolean> {
+    if (!account.value || !token.value) {
+      clearLocalSession()
+      return false
+    }
+    if (sessionVerified.value) return true
+    if (sessionCheckPromise) return sessionCheckPromise
+    sessionCheckPromise = (async () => {
+      try {
+        const result = await fetchSession()
+        if (!result.valid) {
+          clearLocalSession()
+          return false
+        }
+        account.value = result.account || account.value
+        userId.value = result.userId || userId.value
+        nickname.value = result.nickname || nickname.value
+        avatar.value = result.avatar || avatar.value
+        role.value = result.role === 'admin' ? 'admin' : 'user'
+        isLoggedIn.value = true
+        sessionVerified.value = true
+        persist()
+        return true
+      } catch {
+        // 校验接口不可用（网络异常 / 超时）时同样按未登录处理，保证“无有效登录记录必须回到登录页”
+        clearLocalSession()
+        return false
+      } finally {
+        sessionCheckPromise = null
+      }
+    })()
+    return sessionCheckPromise
+  }
+
+  /** 兼容旧调用：仅更新账号显示名（无 token 不会被视为已登录） */
   function login(username: string) {
     const name = username.trim() || 'demo'
     account.value = name
     nickname.value = name
-    isLoggedIn.value = true
+    isLoggedIn.value = Boolean(account.value && token.value)
     persist()
   }
 
@@ -112,14 +171,7 @@ export const useUserStore = defineStore('user', () => {
         // 演示环境忽略退出接口异常
       }
     }
-    account.value = ''
-    token.value = ''
-    userId.value = ''
-    nickname.value = ''
-    role.value = 'user'
-    avatar.value = ''
-    isLoggedIn.value = false
-    persist()
+    clearLocalSession()
   }
 
   return {
@@ -136,6 +188,8 @@ export const useUserStore = defineStore('user', () => {
     setSession,
     login,
     updateProfile,
-    logout
+    logout,
+    clearLocalSession,
+    ensureSessionValid
   }
 })

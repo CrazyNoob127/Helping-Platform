@@ -47,13 +47,19 @@ npm run dev:5175     # 固定 5175（strictPort，占不到会直接报错）
 # 或修改 .env.development 中的 VITE_DEV_PORT；后端换端口时同步改 VITE_PROXY_TARGET
 ```
 
-演示账号：`demo` / `123456`（登录页提供「一键填入」）。账号体系为纯前端模拟，不开放注册。
+演示账号：`demo` / `123456`（登录页提供「一键填入」）；`admin` / `admin123` 可进入管理后台。登录页同时提供注册入口，注册成功后自动登录。视障用户可不经登录直接进入 `/accessible/publish` 发布求助。
 
 ## 页面清单
 
-### 登录
+### 登录 / 注册
 
-- `/login` 左右分栏登录页，品牌视觉区 + 登录表单 + 演示账号提示，支持显示/隐藏密码。
+- `/login` 左右分栏登录页，品牌视觉区 + 登录/注册弹窗（同页切换模式），表单校验、密码显隐、注册成功自动登录；未登录访问受保护页面会保留来源地址，登录后回跳。
+
+### 无障碍免登录发布（独立视图，高对比 + 屏幕阅读器播报）
+
+| 路由 | 页面 | 说明 |
+| --- | --- | --- |
+| `/accessible/publish` | AccessiblePublish | 免登录发布求助：语音转写（FunASR）+ 语种识别（LID）辅助填写，表单校验、匿名凭证订阅、被接取声音/视觉提醒、按凭证查询状态；含跳转登录页入口与残障辅助说明 |
 
 ### 用户端（顶部导航布局）
 
@@ -85,24 +91,29 @@ npm run dev:5175     # 固定 5175（strictPort，占不到会直接报错）
 
 ```
 src/
-├─ api/                 # Axios 接口层（request 实例 + 拦截器 + 各模块占位接口）
-│  ├─ request.ts        # 统一响应体 ApiResult、token 注入、401 处理
-│  ├─ auth.ts           # 登录 / 登出
-│  ├─ task.ts           # 悬赏查询、详情、创建
-│  └─ admin.ts          # 驾驶舱、用户、订单、匹配、评价
+├─ api/                 # Axios 接口层（request 实例 + 拦截器 + 各模块接口）
+│  ├─ request.ts        # 统一响应体 ApiResult、token 注入、401 处理、mock 回落开关
+│  ├─ auth.ts / session # 登录 / 注册 / 登出 / 会话校验
+│  ├─ task.ts / admin.ts / match.ts / order.ts / message.ts / evaluation.ts / user.ts / overview.ts
+│  ├─ asr.ts / lid.ts   # 语音识别、语种识别（经后端代理访问本地 AI 服务）
+│  ├─ support.ts       # 固定客服面板（Ollama）
+│  └─ accessible.ts      # 无障碍免登录发布 / 状态订阅
+├─ i18n/                # 中英文国际化：locales（zh-CN / en-US）+ 按模块拆分的文案
 ├─ admin/               # 管理端 7 个页面
-├─ assets/styles/       # tokens.scss（设计令牌）、global.scss（通用类）、reset.scss
+├─ assets/styles/       # tokens.scss（设计令牌）、global.scss、reset.scss、a11y.scss、i18n.scss
 ├─ components/
 │  ├─ common/           # AppLogo / PageHeader / StatisticCard / StatusTag / TaskCard
-│  │                    # UserCard / MatchScore / EmptyState / ConfirmDialog
+│  │                    # UserCard / MatchScore / EmptyState / ConfirmDialog / VoiceRecordButton
+│  ├─ accessible/       # AccessibleEntryLink（登录页无障碍入口）
 │  └─ layout/           # UserNavbar / AdminSidebar / AdminHeader
 ├─ layouts/             # UserLayout / AdminLayout
 ├─ mock/                # admin / tasks / matching / messages / home 模拟数据
-├─ router/index.ts      # 全量路由 + 登录守卫 + 页面标题
+├─ router/index.ts      # 全量路由 + 登录守卫（含会话校验、站内回跳）+ 页面标题
 ├─ stores/              # user（localStorage 持久化）、task
 ├─ types/common.ts      # StatItem 等共用类型
-├─ utils/               # icons.ts（图标注册表）、echarts.ts（按需注册）
-└─ views/               # 登录页与用户端 7 个页面
+├─ utils/               # icons / echarts / a11y / audioRecorder / audioUpload / lidFormat
+│                       # lang-tags / locale-format / alertSound（被接取提示音）/ redirect（站内跳转校验）
+└─ views/               # 登录注册页、用户端 7 页、管理端 7 页、accessible 免登录发布视图
 ```
 
 ## 设计规范
@@ -115,16 +126,15 @@ src/
 
 ## 接口联调约定
 
-1. `.env.example` 提供 `VITE_API_BASE_URL` 与 `VITE_USE_MOCK` 两个变量，复制为 `.env.local` 后按需修改。
-2. 页面当前直接读取 `src/mock/*`，`src/api/*` 已完成同名函数占位（`USE_MOCK` 为真时回落到 mock）。
+1. `.env.example` 提供 `VITE_API_BASE_URL`、`VITE_USE_MOCK`、`VITE_DEV_PORT`、`VITE_PROXY_TARGET` 等变量，复制为 `.env.local` 后按需修改。
+2. `src/api/*` 为各模块接口封装；默认 `VITE_USE_MOCK=false` 直连后端，后端未启动时 `USE_MOCK` 为真的模块回落到 `src/mock/*` 演示数据。
 3. 后端统一返回 `{ code, message, data }`，`code !== 0` 视为业务失败；401 自动清理登录态并跳转登录页。
-4. 联调步骤：改 `VITE_USE_MOCK=false` → 逐模块替换页面中的 mock 调用为 `api` 函数 → 移除 mock 分支。
+4. 切换 mock：把 `.env.development` 的 `VITE_USE_MOCK` 改为 `true` 即可离线演示；恢复联调改回 `false`。
 
 ## 本阶段未完成 / 后续计划
 
-- 未接入真实后端，登录、任务、订单等仍为本地 mock 与内存状态，刷新后重置。
-- 无注册、实名认证、真实地图/GPS、支付、短信与第三方登录（按概念展示要求关闭）。
-- 智能匹配为前端静态演示动画，无真实调度算法。
-- 管理端「系统设置」为交互演示，配置不落库。
-- 未做代码分割优化，主包体积约 1.1MB（gzip 368KB），后续可对 Element Plus 与 ECharts 做进一步按需拆分。
-- 未做单元测试与 E2E 自动化测试。
+- 已接入 Spring Boot 后端（MySQL），后端未启动时页面按 `USE_MOCK` 开关回落到 `src/mock` 演示数据；部分前端交互状态仍保存在本地 store / sessionStorage。
+- 未做实名认证、真实地图/GPS、支付、短信与第三方登录（按概念展示要求关闭）。
+- 智能匹配为规则加权打分（距离 / 技能 / 评价 / 完成率 / 空闲），非机器学习模型。
+- 未做代码分割优化，后续可对 Element Plus 与 ECharts 做进一步按需拆分。
+- 前端未做单元测试与 E2E 自动化测试。

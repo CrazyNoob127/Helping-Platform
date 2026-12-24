@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import { tList } from '@/i18n'
 import { enumLabel } from '@/i18n/enums'
@@ -9,7 +9,7 @@ import { localizePerson } from '@/i18n/data'
 import { currentLocale } from '@/i18n'
 import {
   Search, Promotion, ChatDotRound, Bell, User, Tickets,
-  Check, Refresh
+  Check, Refresh, Delete
 } from '@element-plus/icons-vue'
 import PageHeader from '../../components/common/PageHeader.vue'
 import EmptyState from '../../components/common/EmptyState.vue'
@@ -21,6 +21,7 @@ import {
   fetchConversations,
   markAllRead as markAllReadApi,
   markConversationRead,
+  deleteConversation as deleteConversationApi,
   sendMessage as sendMessageApi,
   type Conversation,
   type ConversationType
@@ -38,6 +39,8 @@ const keyword = ref('')
 const category = ref<'all' | ConversationType>('all')
 const draft = ref('')
 const chatBody = ref<HTMLElement | null>(null)
+/** 正在删除的会话 id，用于禁用按钮、避免重复提交 */
+const deletingId = ref('')
 
 const categoryTabs = computed(() => [
   { key: 'all' as const, label: t('messages.catAll') },
@@ -154,6 +157,44 @@ async function markAllRead() {
   }
 }
 
+/** 删除会话：先二次确认，成功后从列表移除；若删的是当前会话，自动切到相邻会话 */
+async function confirmDelete(item: LocalConversation) {
+  if (deletingId.value) return
+  const name = convName(item)
+  const task = convTitle(item)
+  try {
+    await ElMessageBox.confirm(
+      t('messages.deleteConfirmText', { name, task }),
+      t('messages.deleteConfirmTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('messages.deleteConfirm'),
+        cancelButtonText: t('messages.cancel'),
+        distinguishCancelAndClose: true
+      }
+    )
+  } catch {
+    // 取消或关闭弹窗：不做任何修改
+    return
+  }
+  deletingId.value = item.id
+  try {
+    await deleteConversationApi(item.id)
+    const index = list.value.findIndex((conv) => conv.id === item.id)
+    if (index >= 0) list.value.splice(index, 1)
+    if (activeId.value === item.id) {
+      const next = list.value[index] ?? list.value[index - 1] ?? null
+      activeId.value = next?.id ?? ''
+      if (next) void selectConversation(next.id)
+    }
+    ElMessage.success(t('messages.toastDeleted'))
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : t('messages.toastDeleteFail'))
+  } finally {
+    deletingId.value = ''
+  }
+}
+
 async function loadMessages() {
   try {
     list.value = await fetchConversations()
@@ -230,30 +271,45 @@ watch(currentLocale, () => {
         </div>
 
         <div class="conversation-list">
-          <button
+          <div
             v-for="item in filteredList"
             :key="item.id"
-            type="button"
-            class="conversation-item"
-            :class="{ active: item.id === activeId, unread: item.unread > 0 }"
-            :aria-current="item.id === activeId ? 'true' : undefined"
-            :aria-label="conversationAria(item)"
-            @click="selectConversation(item.id)"
+            class="conversation-row"
+            :class="{ active: item.id === activeId }"
           >
-            <el-avatar :size="38" class="avatar-soft" aria-hidden="true">{{ item.avatar }}</el-avatar>
-            <div class="conversation-info" aria-hidden="true">
-              <div class="conversation-top">
-                <strong>{{ convName(item) }}</strong>
-                <time>{{ item.updatedAt }}</time>
+            <button
+              type="button"
+              class="conversation-item"
+              :class="{ active: item.id === activeId, unread: item.unread > 0 }"
+              :aria-current="item.id === activeId ? 'true' : undefined"
+              :aria-label="conversationAria(item)"
+              @click="selectConversation(item.id)"
+            >
+              <el-avatar :size="38" class="avatar-soft" aria-hidden="true">{{ item.avatar }}</el-avatar>
+              <div class="conversation-info" aria-hidden="true">
+                <div class="conversation-top">
+                  <strong>{{ convName(item) }}</strong>
+                  <time>{{ item.updatedAt }}</time>
+                </div>
+                <p>
+                  <el-icon aria-hidden="true"><component :is="item.type === 'system' ? Bell : Tickets" /></el-icon>
+                  {{ convTitle(item) }}
+                </p>
+                <span class="preview">{{ item.messages[item.messages.length - 1]?.text }}</span>
               </div>
-              <p>
-                <el-icon aria-hidden="true"><component :is="item.type === 'system' ? Bell : Tickets" /></el-icon>
-                {{ convTitle(item) }}
-              </p>
-              <span class="preview">{{ item.messages[item.messages.length - 1]?.text }}</span>
-            </div>
-            <span v-if="item.unread" class="unread-dot" aria-hidden="true">{{ item.unread }}</span>
-          </button>
+              <span v-if="item.unread" class="unread-dot" aria-hidden="true">{{ item.unread }}</span>
+            </button>
+            <button
+              type="button"
+              class="conv-delete"
+              :aria-label="t('messages.deleteAria', { name: convName(item) })"
+              :title="t('messages.delete')"
+              :disabled="deletingId === item.id"
+              @click="confirmDelete(item)"
+            >
+              <el-icon aria-hidden="true"><Delete /></el-icon>
+            </button>
+          </div>
 
           <EmptyState
             v-if="!filteredList.length"
@@ -287,6 +343,16 @@ watch(currentLocale, () => {
             <el-tag size="small" effect="plain">{{ activeConversation.type === 'system' ? t('messages.tagSystem') : t('messages.tagTask') }}</el-tag>
             <el-button size="small" text :aria-label="t('messages.profileAria')" @click="showProfileUnavailable">
               <el-icon aria-hidden="true"><User /></el-icon> {{ t('messages.profile') }}
+            </el-button>
+            <el-button
+              size="small"
+              text
+              class="conv-delete-header"
+              :aria-label="t('messages.deleteAria', { name: convName(activeConversation) })"
+              :disabled="deletingId === activeConversation.id"
+              @click="confirmDelete(activeConversation)"
+            >
+              <el-icon aria-hidden="true"><Delete /></el-icon> {{ t('messages.delete') }}
             </el-button>
           </div>
         </header>
@@ -395,12 +461,13 @@ watch(currentLocale, () => {
 .category-tab.active small { color: var(--color-primary-dark); }
 
 .conversation-list { flex: 1; overflow-y: auto; padding: 6px; min-height: 0; }
+.conversation-row { position: relative; }
 .conversation-item {
   position: relative;
   display: flex;
   gap: 10px;
   width: 100%;
-  padding: 11px;
+  padding: 11px 38px 11px 11px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -409,7 +476,36 @@ watch(currentLocale, () => {
   transition: background var(--transition-fast);
 }
 .conversation-item:hover { background: var(--color-bg-subtle); }
+.conversation-item:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .conversation-item.active { background: var(--color-primary-soft); }
+
+/* 删除对话：暖色纸片小按钮，弱化常显，悬停/聚焦时高亮（触屏端同样可见） */
+.conv-delete {
+  position: absolute;
+  right: 8px;
+  bottom: 9px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--color-text-placeholder);
+  background: transparent;
+  font-size: 14px;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: color var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast);
+}
+.conv-delete:hover,
+.conversation-row:hover .conv-delete,
+.conversation-row:focus-within .conv-delete { opacity: 1; color: var(--color-danger); border-color: var(--color-danger); background: rgba(217, 95, 67, 0.1); }
+.conv-delete:focus-visible { opacity: 1; color: var(--color-danger); border-color: var(--color-danger); outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.conv-delete:disabled { opacity: 0.35; cursor: wait; }
+@media (prefers-reduced-motion: reduce) {
+  .conv-delete { transition: none; }
+}
 .conversation-info { min-width: 0; flex: 1; }
 .conversation-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .conversation-top strong { color: var(--color-text-primary); font-size: var(--text-sm); }
@@ -459,11 +555,14 @@ watch(currentLocale, () => {
 }
 
 .chat-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.chat-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--color-border-soft); }
+.chat-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--color-border-soft); }
 .chat-user { display: flex; align-items: center; gap: 11px; }
 .chat-user strong { display: block; color: var(--color-text-primary); font-size: var(--text-base); }
 .chat-user span { display: flex; align-items: center; gap: 4px; margin-top: 3px; color: var(--color-text-muted); font-size: 11px; }
-.chat-actions { display: flex; align-items: center; gap: 8px; }
+.chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.chat-actions .conv-delete-header { margin-left: 0; }
+.chat-actions .conv-delete-header:hover,
+.chat-actions .conv-delete-header:focus-visible { color: var(--color-danger); }
 
 .chat-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; padding: 20px; background: var(--color-bg-subtle); min-height: 300px; }
 .message-row { display: flex; gap: 8px; max-width: 74%; }
@@ -516,8 +615,15 @@ watch(currentLocale, () => {
 .empty-panel { display: grid; place-items: center; padding: 24px; }
 
 @media (max-width: 1000px) {
-  .chat-layout { grid-template-columns: 1fr; min-height: auto; }
-  .conversation-panel { border-right: 0; border-bottom: 1px solid var(--color-border-soft); max-height: 320px; }
+  .chat-layout { grid-template-columns: minmax(0, 1fr); min-height: auto; }
+  .conversation-panel { border-right: 0; border-bottom: 1px solid var(--color-border-soft); max-height: none; min-width: 0; }
+  .conversation-list { max-height: 360px; }
+  .panel-head { min-width: 0; }
+  .panel-title { flex-wrap: wrap; }
+  .category-row { flex-wrap: wrap; }
+  .panel-foot { flex-wrap: wrap; }
+  .conversation-item { min-width: 0; }
+  .chat-panel { min-width: 0; }
   .chat-body { max-height: 420px; }
   .input-row { flex-direction: column; align-items: stretch; }
   .send-button { height: 38px; width: 100%; }

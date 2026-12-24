@@ -106,7 +106,8 @@ npm run dev          # http://localhost:5174（原 5173 已被占用）
 
 | 模块 | 主要接口 |
 | --- | --- |
-| 认证 `/api/auth` | `POST /login`、`POST /register`、`POST /logout`、`GET /me` |
+| 认证 `/api/auth` | `POST /login`、`POST /register`、`POST /logout`、`GET /session`（校验 token 是否有效，供前端路由守卫使用）、`GET /me` |
+| 无障碍免登录发布 `/api/accessible`（公开，凭匿名凭证访问） | `POST /tasks`（免登录发布悬赏，返回一次性高熵匿名凭证）、`GET /tasks/{id}`（凭 `X-Anonymous-Credential` 头或 `credential` 参数查询被接取 / 状态流转；联系方式仅对凭证持有人返回） |
 | 概览 `/api/overview`（公开，无需 token） | `GET ""` — 首页/登录页用的 `summary` 统计、`avgResponseMinutes`、`nearestDistanceKm`、`activities`（最新 4 条评价）、`announcements`（最新 3 条系统消息） |
 | 用户 `/api/user` | `GET /list`、`GET /{id}`、`GET /me`、`PUT /{id}`、`GET /{id}/skills`、`GET /skills/all` |
 | 任务 `/api/tasks`（兼容 `/api/task/*`） | `GET ""`（分页/分类/关键词/状态）、`GET /{id}`、`POST ""`、`PUT /{id}`、`DELETE /{id}`、`GET /my`、`GET /categories`、`GET /tags` |
@@ -152,6 +153,15 @@ npm run dev          # http://localhost:5174（原 5173 已被占用）
 ```
 
 服务端只允许对「招募中」的任务接单，重复接单、接自己的任务、接已完成/已关闭任务都会返回业务提示，前端直接展示 `message`。
+
+## 8.1 无障碍免登录发布（/api/accessible）
+
+面向视障用户的免登录发布入口，与登录体系互不干扰（`WebMvcConfig` 已将 `/api/accessible/**` 排除登录拦截器）：
+
+- **匿名发布**：`POST /tasks` 不要求登录，任务以「匿名求助者」身份进入普通悬赏池，可被正常接单；标题 2–40 字、描述 5–500 字、地点必填，紧急程度限「普通 / 紧急」，沟通语言复用 `LangTags` 规范化校验（最多 5 个、单标签最多 16 字）。
+- **一次性匿名凭证**：发布成功后生成 32 字节高熵随机凭证（Base64URL），仅在响应中返回一次；服务端只保存 `SHA-256(凭证)`，不存明文。查询状态必须携带凭证（`X-Anonymous-Credential` 头或 `credential` 参数），校验失败返回 403；联系方式只对凭证持有人返回，不出现在公开任务列表中。
+- **基础限流**：`AccessibleRateLimiter` 按 IP + 全局维度做窗口限流（发布：每 IP 5 条 / 10 分钟、全局 80 条 / 10 分钟；查询：每 IP 240 次 / 分钟），超限返回 429 与重试秒数。
+- **会话校验**：`GET /api/auth/session` 读取 `Authorization: Bearer <token>`，返回 `valid / userId / account / nickname / avatar / role`，供前端路由守卫在刷新页面、二次进入时确认登录态是否仍有效。
 
 ## 9. 数据一致性约定
 

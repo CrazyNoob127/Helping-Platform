@@ -25,6 +25,13 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'auth.pageTitle', public: true }
   },
   {
+    // 视障人士专用视图：免登录发布悬赏，与登录页互不干扰
+    path: '/accessible/publish',
+    name: 'AccessiblePublish',
+    component: () => import('../views/accessible/AccessiblePublish.vue'),
+    meta: { titleKey: 'accessible.pageTitle', public: true }
+  },
+  {
     path: '/',
     component: UserLayout,
     redirect: '/home',
@@ -92,21 +99,22 @@ const routes: RouteRecordRaw[] = [
     name: 'Forbidden',
     component: ErrorPage,
     props: { code: 403 },
-    meta: { public: true, titleKey: 'error.forbiddenTitle' }
+    meta: { titleKey: 'error.forbiddenTitle' }
   },
   {
     path: '/500',
     name: 'ServerError',
     component: ErrorPage,
     props: { code: 500 },
-    meta: { public: true, titleKey: 'error.serverTitle' }
+    meta: { titleKey: 'error.serverTitle' }
   },
   {
+    // 未匹配的任意入口同样受登录守卫保护：未登录访问会先进入登录页
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: ErrorPage,
     props: { code: 404 },
-    meta: { public: true, titleKey: 'error.notFoundTitle' }
+    meta: { titleKey: 'error.notFoundTitle' }
   }
 ]
 
@@ -127,16 +135,39 @@ export function updateDocumentTitle(to: { meta?: Record<string, unknown> } = rou
   if (desc) desc.setAttribute('content', translate('meta.description'))
 }
 
-router.beforeEach((to) => {
+/** 统一登录重定向：保留原目标页，登录后返回 */
+function toLogin(to: { fullPath: string }) {
+  const target = to.fullPath && to.fullPath !== '/login' ? to.fullPath : ''
+  return target
+    ? { path: '/login', query: { redirect: target } }
+    : { path: '/login' }
+}
+
+router.beforeEach(async (to) => {
   const userStore = useUserStore()
 
-  if (!to.meta.public && !userStore.isLoggedIn) {
-    return { path: '/login', query: { redirect: to.fullPath } }
+  // 登录页：已登录用户按现有逻辑直接回首页（先向后端确认 token 仍有效，避免循环跳转）
+  if (to.path === '/login') {
+    if (userStore.isLoggedIn && (await userStore.ensureSessionValid())) {
+      return '/home'
+    }
+    return true
   }
 
-  if (to.path === '/login' && userStore.isLoggedIn) {
-    return '/home'
+  // 公共路由：登录页与视障免登录发布视图
+  if (to.meta.public) return true
+
+  // 其余所有入口（业务页、管理端、错误页、未匹配路径）均要求有效登录态
+  if (!userStore.isLoggedIn) {
+    // 清理只有 account 没有 token 等残缺登录记录，避免残留脏数据
+    userStore.clearLocalSession()
+    return toLogin(to)
   }
+  const valid = await userStore.ensureSessionValid()
+  if (!valid) {
+    return toLogin(to)
+  }
+  return true
 })
 
 router.afterEach((to) => {

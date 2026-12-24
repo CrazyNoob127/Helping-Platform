@@ -56,7 +56,15 @@ export default {
       toastSendFail: '发送失败，请稍后重试',
       toastMarkAll: '已将全部消息标记为已读',
       toastFail: '操作失败，请稍后重试',
-      toastLoadFail: '消息加载失败'
+      toastLoadFail: '消息加载失败',
+      delete: '删除对话',
+      deleteAria: '删除与 {name} 的对话',
+      deleteConfirmTitle: '删除对话',
+      deleteConfirmText: '确定删除与「{name}」的对话「{task}」吗？删除后该会话中的消息将不再显示，且无法恢复。',
+      deleteConfirm: '删除',
+      cancel: '取消',
+      toastDeleted: '对话已删除',
+      toastDeleteFail: '删除失败，请稍后重试'
     }
   },
   enUS: {
@@ -115,7 +123,15 @@ export default {
       toastSendFail: 'Message failed to send, please try again',
       toastMarkAll: 'All messages marked as read',
       toastFail: 'Action failed, please try again later',
-      toastLoadFail: 'Messages failed to load'
+      toastLoadFail: 'Messages failed to load',
+      delete: 'Delete chat',
+      deleteAria: 'Delete conversation with {name}',
+      deleteConfirmTitle: 'Delete conversation',
+      deleteConfirmText: 'Delete the conversation with {name} (“{task}”)? Its messages will no longer appear in your list and can’t be restored.',
+      deleteConfirm: 'Delete',
+      cancel: 'Cancel',
+      toastDeleted: 'Conversation deleted',
+      toastDeleteFail: 'Failed to delete the conversation. Please try again.'
     }
   }
 }

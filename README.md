@@ -2,38 +2,45 @@
 
 > 有急难，身边帮。基于地理位置概念与智能匹配理念的 Web 社区互助平台。
 
-本仓库为课程项目，包含 **Spring Boot 后端** 与 **Vue 3 前端** 两部分：
+本仓库为课程项目，由 **Spring Boot 后端**、**Vue 3 前端** 与 **本地 AI 服务** 三部分组成：
 
 | 目录 | 说明 | 技术栈 |
 | --- | --- | --- |
-| [`helpinghand/`](./helpinghand) | 后端服务（认证、用户、任务、智能匹配、订单、评价、消息、管理后台接口） | Java 17 / Spring Boot 3.3 / MySQL 8.0 / MyBatis-Plus / Maven |
-| [`helpinghand-platform/`](./helpinghand-platform) | 前端界面（用户端 + 管理端） | Vue 3.5 / Vite / TypeScript / Element Plus / Pinia / ECharts |
+| [`helpinghand/`](./helpinghand) | 后端服务（认证注册、用户、任务、智能匹配、订单、评价、消息、无障碍免登录发布、管理后台接口） | Java 17 / Spring Boot 3.3 / MySQL 8.0 / MyBatis-Plus / Maven |
+| [`helpinghand-platform/`](./helpinghand-platform) | 前端界面（用户端 + 管理端 + 视障免登录发布视图） | Vue 3.5 / Vite / TypeScript / Element Plus / Pinia / ECharts / i18n |
+| [`ai_service/`](./ai_service) | 本地 AI 微服务：文本/音频语种识别（LID）、FunASR 语音识别、Ollama 客服封装，仅监听本机 | Python 3 / FastAPI / FunASR / wav2vec2 / Ollama |
 
 ## 快速开始
 
 ### 0. 一键启动（推荐，Windows）
 
-项目根目录自带启动脚本，会自动选端口、清理上次残留进程、拉起前后端并做健康检查 + 代理自检：
+项目根目录自带启动/停止脚本，会清理上次残留进程、检查/重建后端 jar、依次拉起 **本地 AI 服务（8000）+ 后端（8081）+ 前端（5174）** 并做健康检查 + 代理自检：
 
 | 文件 | 用途 |
 | --- | --- |
-| `start.bat` | **双击启动**（后端 8081 + 前端 5174，并自动打开浏览器） |
-| `stop.bat` | **双击停止**前后端 |
+| `start.bat` | **双击启动**（AI 8000 + 后端 8081 + 前端 5174，并自动打开浏览器） |
+| `stop.bat` | **双击停止** AI / 后端 / 前端 |
 | `start.ps1` | 实际逻辑（支持参数，便于命令行 / CI 使用） |
 
 ```powershell
-.\start.bat                    # 等同双击：起后端+前端，并打开 http://localhost:5174
+.\start.bat                    # 等同双击：起 AI + 后端 + 前端，并打开 http://localhost:5174
 .\start.bat -NoBrowser         # 不自动开浏览器
+.\start.bat -NoAI              # 只起后端 + 前端，不启动本地 AI 服务
 .\start.bat -Mode jar          # 直接用已打包 jar 启动（最快，适合演示）；-Mode dev 则用 mvn spring-boot:run
 .\start.bat -Rebuild           # 先 mvn clean package -DskipTests，再用 jar 启动
-.\start.bat -BackendPort 8090 -FrontendPort 5175    # 端口再冲突时手动指定
-.\start.bat -Status            # 查看当前运行状态
+.\start.bat -Restart           # 先停止再重新启动（加载最新后端 jar 与前端代码）
+.\start.bat -BackendPort 8090 -FrontendPort 5175 -AiPort 8010   # 端口冲突时手动指定
+.\start.bat -Status            # 查看 AI / 后端 / 前端运行状态
 .\start.bat -Stop              # 停止（等价 stop.bat）
 ```
 
+- AI 服务默认 `127.0.0.1:8000`：若已有健康的 `helpinghand-ai-service` 在运行则直接复用；被其他程序占用时自动尝试 `8010` 并同步后端 `AI_BASE_URL`。Python 默认 `D:\Anaconda\envs\SDXX\python.exe`，可用 `-PythonExe` 覆盖；
 - 端口冲突自动顺延：后端 `8081 → 8090 → 8091 → 8082`，前端 `5174 → 5175 → 5176 → 5177`，并同步前端代理目标 `VITE_PROXY_TARGET`；
-- 只结束命令行中包含 `helpinghand` 的进程，**不会误杀 8080 上的其他项目或 5173 上的旧 Vite**；
-- 日志：`logs\backend.log`、`logs\frontend.log`；运行信息：`logs\run.json`（供 `-Status` / `-Stop` 精确使用）。
+- `-Mode auto`（默认）会检查 `target\helpinghand-1.0.0.jar`：缺失、不是完整可执行 jar、或 `src\main` / `pom.xml` 比 jar 新时自动执行 `mvn clean package -DskipTests` 重新打包；没有 Maven 时回退到现有 jar 并给出提示；
+- 只结束命令行中包含 `helpinghand` / `ai_service` / `uvicorn main:app` 的进程，**不会误杀 8080 上的其他项目或 5173 上的旧 Vite**；
+- 日志：`logs\backend.log`、`logs\frontend.log`、`logs\ai.log`；运行信息：`logs\run.json`（记录三端端口与 PID，供 `-Status` / `-Stop` 精确使用）；
+- 启动后入口：`http://localhost:5174/` 未登录自动跳转 `/login`，视障人士免登录发布页为 `http://localhost:5174/accessible/publish`；本地 AI 健康检查 `http://127.0.0.1:8000/health`；
+- 启动时会探测 `GET /api/auth/session` 确认后端已包含最新登录守卫与视障发布接口；若后端源码有更新，使用 `-Restart` 或 `-Rebuild` 让新代码生效。
 
 ### 1. 初始化数据库
 
@@ -80,6 +87,17 @@ npm run dev          # http://localhost:5174（原 5173 已被占用）
 npm run dev:5175                    # 固定 5175，占不到就报错
 # 或改 .env.development 的 VITE_DEV_PORT=5175
 ```
+
+### 4. 启动本地 AI 服务（视障语音发布 / 语种识别）
+
+一键脚本默认已拉起 `ai_service`（`127.0.0.1:8000`，统一提供 LID 语种识别 + FunASR 语音识别 + Ollama 客服封装）。单独调试时：
+
+```powershell
+project\ai_service\scripts\start_all.bat    # 或 start_all.ps1
+project\ai_service\scripts\check_env.bat    # 依赖 / 模型 / Ollama / 端口自检
+```
+
+详细配置见 [`ai_service/README.md`](./ai_service/README.md)。AI 服务只监听本机，前端始终通过后端 `/api` 代理访问，不直接连接 8000。
 
 ## 演示账号
 

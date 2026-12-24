@@ -1,11 +1,15 @@
 @echo off
 rem ============================================================
 rem  HelpingHand launcher (double-click me)
+rem  AI       : 8000  (local FastAPI: FunASR + LID + Ollama)
 rem  Backend  : 8081  (old 8080 is taken by another project)
 rem  Frontend : 5174  (old 5173 is taken by another Vite)
 rem  Arguments are forwarded to start.ps1, e.g.:
 rem      start.bat -NoBrowser
 rem      start.bat -Mode jar
+rem      start.bat -NoAI
+rem      start.bat -Rebuild
+rem      start.bat -Restart
 rem      start.bat -Stop
 rem      start.bat -Status
 rem ============================================================

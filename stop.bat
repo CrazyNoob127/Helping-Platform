@@ -1,5 +1,5 @@
 @echo off
-rem Stop HelpingHand backend (8081) and frontend (5174)
+rem Stop HelpingHand AI (8000), backend (8081) and frontend (5174)
 setlocal
 set "PS1=%~dp0start.ps1"
 if not exist "%PS1%" (
@@ -20,9 +20,16 @@ if not defined PS (
 )
 
 "%PS%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%PS1%" -Stop
+set "RC=%ERRORLEVEL%"
+if not "%RC%"=="0" (
+    echo.
+    echo [FAILED] exit code %RC% - see the messages above.
+    if "%~1"=="" pause
+    exit /b %RC%
+)
 if "%~1"=="" (
     echo.
     echo Press any key to close this window...
     pause >nul
 )
-endlocal
+endlocal & exit /b 0

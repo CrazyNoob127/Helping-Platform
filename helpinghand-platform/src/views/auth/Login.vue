@@ -8,16 +8,22 @@ import {
   ArrowRight,
   Lock,
   User,
+  UserFilled,
+  Postcard,
+  Iphone,
+  Location,
   View,
   Hide,
   Close,
   WarningFilled
 } from '@element-plus/icons-vue'
 import { useUserStore } from '../../stores/user'
-import { login as loginApi } from '../../api/auth'
+import { login as loginApi, register as registerApi } from '../../api/auth'
 import { fetchOverview } from '../../api/overview'
 import LangSwitcher from '../../components/common/LangSwitcher.vue'
-import { currentLocale } from '../../i18n'
+import AccessibleEntryLink from '../../components/accessible/AccessibleEntryLink.vue'
+import { currentLocale, translate } from '../../i18n'
+import { sanitizeRedirect } from '../../utils/redirect'
 
 const router = useRouter()
 const route = useRoute()
@@ -86,25 +92,49 @@ const ticketTags = ['tag-mustard', 'tag-brick', 'tag-olive', 'tag-kraft', 'tag-t
 const photoClasses = ['photo-1', 'photo-2', 'photo-3']
 const polaroidClasses = ['p1', 'p2', 'p3']
 
-/* ===================== 登录弹窗开关（居中悬浮卡片） ===================== */
+/* ===================== 登录 / 注册弹窗开关（居中悬浮卡片） ===================== */
 const modalOpen = ref(false)
+/** 弹窗模式：登录 或 注册 */
+const modalMode = ref<'login' | 'register'>('login')
 const modalCardRef = ref<HTMLElement | null>(null)
 /** 错误提示区：出错后移入焦点，便于键盘/读屏用户立即复查 */
 const errorBoxRef = ref<HTMLElement | null>(null)
 /** 打开弹窗前的焦点元素（即「登录」入口按钮），关闭后归还焦点 */
 let lastFocusedElement: HTMLElement | null = null
 
-function openModal() {
+function openModal(mode: 'login' | 'register' = 'login') {
   lastFocusedElement = (document.activeElement as HTMLElement | null) ?? null
+  modalMode.value = mode
   errorState.key = ''
   errorState.text = ''
+  clearRegErrors()
   loading.value = false
   showPassword.value = false
+  showRegisterPassword.value = false
   modalOpen.value = true
 }
 
 function closeModal() {
   modalOpen.value = false
+}
+
+/** 在登录 / 注册两种模式间切换，保持焦点在弹窗内 */
+async function switchMode(mode: 'login' | 'register') {
+  if (loading.value || modalMode.value === mode) return
+  modalMode.value = mode
+  errorState.key = ''
+  errorState.text = ''
+  clearRegErrors()
+  await nextTick()
+  focusFirstElement()
+}
+
+function handleModalSubmit() {
+  if (modalMode.value === 'login') {
+    void handleLogin()
+  } else {
+    void handleRegister()
+  }
 }
 
 /* ===================== 登录表单：字段 / 校验 / 提交逻辑保持不变 ===================== */
@@ -150,10 +180,8 @@ async function handleLogin() {
     })
     userStore.setSession(result)
     ElMessage.success(t('auth.success', { name: result.nickname }))
-    // 登录成功后按原有逻辑处理：优先回跳来源页，其次管理员端，最后首页
-    const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
-      ? route.query.redirect
-      : ''
+    // 登录成功后按原有逻辑处理：优先回跳来源页（仅允许站内地址），其次管理员端，最后首页
+    const redirect = sanitizeRedirect(route.query.redirect)
     const target = redirect || (result.role === 'admin' ? '/admin/dashboard' : '/home')
     modalOpen.value = false
     await router.replace(target)
@@ -170,6 +198,143 @@ async function handleLogin() {
 async function focusErrorBox() {
   await nextTick()
   errorBoxRef.value?.focus()
+}
+
+/* ===================== 注册表单：字段 / 校验 / 提交（注册成功后自动登录） ===================== */
+const registerForm = reactive({ name: '', account: '', password: '', confirm: '', phone: '', community: '' })
+const showRegisterPassword = ref(false)
+const registerPasswordType = computed(() => (showRegisterPassword.value ? 'text' : 'password'))
+/** 字段级错误：存 i18n key，随语言切换重新翻译 */
+const regErrors = reactive<Record<string, string>>({})
+const REG_FIELD_ORDER = ['name', 'account', 'password', 'confirm', 'phone'] as const
+const REG_FIELD_IDS: Record<string, string> = {
+  name: 'register-name',
+  account: 'register-account',
+  password: 'register-password',
+  confirm: 'register-confirm',
+  phone: 'register-phone'
+}
+
+function clearRegErrors() {
+  Object.keys(regErrors).forEach((key) => delete regErrors[key])
+}
+
+function clearRegError(field: string) {
+  if (regErrors[field]) delete regErrors[field]
+  clearError()
+}
+
+function validateRegister(): boolean {
+  clearRegErrors()
+  const name = registerForm.name.trim()
+  const account = registerForm.account.trim()
+  const phone = registerForm.phone.trim()
+  if (!name) regErrors.name = 'auth.errorNameRequired'
+  else if (name.length < 2 || name.length > 20) regErrors.name = 'auth.errorNameLength'
+  if (!account) regErrors.account = 'auth.errorAccountRequired'
+  else if (!/^[A-Za-z0-9_]{3,20}$/.test(account)) regErrors.account = 'auth.errorAccountFormat'
+  if (!registerForm.password) regErrors.password = 'auth.errorPasswordRequired'
+  else if (registerForm.password.length < 6 || registerForm.password.length > 20) regErrors.password = 'auth.errorPasswordLength'
+  if (!registerForm.confirm) regErrors.confirm = 'auth.errorConfirmRequired'
+  else if (registerForm.confirm !== registerForm.password) regErrors.confirm = 'auth.errorPasswordMismatch'
+  if (phone && !/^1[3-9]\d{9}$/.test(phone)) regErrors.phone = 'auth.errorPhoneFormat'
+  return Object.keys(regErrors).length === 0
+}
+
+async function focusFirstInvalidField() {
+  await nextTick()
+  const first = REG_FIELD_ORDER.find((field) => regErrors[field])
+  if (first) document.getElementById(REG_FIELD_IDS[first])?.focus()
+}
+
+/** 从接口错误里取「当前语言」的提示：优先 messageKey 前端映射，其次后端已本地化的 message */
+function resolveRegisterError(error: unknown, fallbackKey: string): string {
+  const err = error as {
+    messageKey?: string
+    message?: string
+    response?: { data?: { message?: string; messageKey?: string } }
+  } | null
+  const key = err?.messageKey || err?.response?.data?.messageKey
+  if (key) {
+    const text = translate(key)
+    if (text && text !== key) return text
+  }
+  const backendMessage = err?.response?.data?.message
+  if (backendMessage) return backendMessage
+  if (err?.message && !/status code/i.test(err.message)) return err.message
+  return t(fallbackKey)
+}
+
+function backendErrorKey(error: unknown): string {
+  const err = error as { messageKey?: string; response?: { data?: { messageKey?: string } } } | null
+  return err?.messageKey || err?.response?.data?.messageKey || ''
+}
+
+/** 后端业务错误码 → 注册表单字段级提示（字段名 + 前端 i18n key） */
+const BACKEND_FIELD_ERRORS: Record<string, { field: string; key: string }> = {
+  'user.accountExists': { field: 'account', key: 'auth.errorAccountExists' },
+  'user.accountInvalid': { field: 'account', key: 'auth.errorAccountFormat' },
+  'user.accountRequired': { field: 'account', key: 'auth.errorAccountRequired' },
+  'user.passwordLength': { field: 'password', key: 'auth.errorPasswordLength' },
+  'user.passwordRequired': { field: 'password', key: 'auth.errorPasswordRequired' },
+  'user.nameLength': { field: 'name', key: 'auth.errorNameLength' },
+  'user.phoneInvalid': { field: 'phone', key: 'auth.errorPhoneFormat' }
+}
+
+function mapBackendFieldError(code: string): { field: string; key: string } | null {
+  return BACKEND_FIELD_ERRORS[code] ?? null
+}
+
+async function handleRegister() {
+  if (loading.value) return
+  errorState.key = ''
+  errorState.text = ''
+  if (!validateRegister()) {
+    await focusFirstInvalidField()
+    return
+  }
+  const account = registerForm.account.trim()
+  const password = registerForm.password
+  loading.value = true
+  try {
+    await registerApi({
+      account,
+      password,
+      name: registerForm.name.trim(),
+      phone: registerForm.phone.trim() || undefined,
+      community: registerForm.community.trim() || undefined
+    })
+  } catch (error) {
+    // 后端校验错误映射到对应字段（中英双语由前端 key 决定，随界面语言切换）
+    const mapped = mapBackendFieldError(backendErrorKey(error))
+    if (mapped) {
+      regErrors[mapped.field] = mapped.key
+      await focusFirstInvalidField()
+    } else {
+      errorState.key = ''
+      errorState.text = resolveRegisterError(error, 'auth.errorRegisterFailed')
+      await focusErrorBox()
+    }
+    loading.value = false
+    return
+  }
+  // 注册成功：用新账号自动登录，直接进入平台
+  try {
+    const result = await loginApi({ account, password })
+    userStore.setSession(result)
+    ElMessage.success(t('auth.registerSuccessWelcome', { name: result.nickname }))
+    const redirect = sanitizeRedirect(route.query.redirect)
+    modalOpen.value = false
+    await router.replace(redirect || '/home')
+  } catch {
+    // 自动登录失败（极少见）：切回登录表单并预填账号，引导手动登录
+    modalMode.value = 'login'
+    form.username = account
+    form.password = ''
+    ElMessage.success(t('auth.registerSuccess'))
+  } finally {
+    loading.value = false
+  }
 }
 
 /* ===================== 滚动锁定（含滚动条宽度补偿，避免布局抖动） ===================== */
@@ -255,6 +420,15 @@ function handleAfterLeave() {
   errorState.text = ''
   loading.value = false
   showPassword.value = false
+  showRegisterPassword.value = false
+  modalMode.value = 'login'
+  clearRegErrors()
+  registerForm.name = ''
+  registerForm.account = ''
+  registerForm.password = ''
+  registerForm.confirm = ''
+  registerForm.phone = ''
+  registerForm.community = ''
 
   const target = lastFocusedElement
   if (target && document.contains(target) && typeof target.focus === 'function') {
@@ -270,11 +444,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="login-page">
+  <main class="login-page" :aria-label="t('auth.pageTitle')">
+    <!-- 跳过拼贴装饰，键盘 / 屏幕阅读器可直达视障人士发布悬赏入口 -->
+    <a class="skip-link" href="#accessible-entry">{{ t('accessible.skipToEntry') }}</a>
     <!-- 页面唯一 h1：视觉上由拼贴海报标题呈现，语义上提供可读的页面主标题 -->
     <h1 class="sr-only">{{ t('auth.h1') }}</h1>
-    <!-- 语言切换：绝对定位在右上角，不参与拼贴布局 -->
-    <LangSwitcher class="login-lang-switcher" />
     <!-- ============ 暖调基底：奶油纸 / 牛皮纸渐变 + 暖网格 + 噪点 + 咖啡渍 + 暗角 ============ -->
     <div class="bg-warm" aria-hidden="true"></div>
     <div class="bg-grid-warm" aria-hidden="true"></div>
@@ -439,9 +613,12 @@ onBeforeUnmount(() => {
       <div class="entry-board">
         <span class="tape tape-board"></span>
         <div class="entry-tape-label">
-          <span class="label-dot"></span>
+          <span class="label-dot" aria-hidden="true"></span>
           {{ t('auth.entryLabel') }}
         </div>
+
+        <!-- 视障人士专用入口：免登录发布悬赏。放在登录按钮之前，屏幕阅读器与 Tab 顺序优先到达 -->
+        <AccessibleEntryLink />
 
         <div class="cta-row">
           <el-button
@@ -452,13 +629,23 @@ onBeforeUnmount(() => {
             aria-haspopup="dialog"
             aria-controls="login-modal-dialog"
             :aria-expanded="modalOpen"
-            @click="openModal"
+            @click="openModal('login')"
           >
             <el-icon class="cta-icon" aria-hidden="true"><User /></el-icon>
             <span class="cta-text" aria-hidden="true">{{ t('auth.cta') }}</span>
             <span class="cta-arrow" aria-hidden="true">→</span>
           </el-button>
           <span class="cta-note">{{ t('auth.ctaNote') }}</span>
+          <button
+            type="button"
+            class="register-entry-link"
+            :aria-label="t('auth.registerLinkAria')"
+            aria-haspopup="dialog"
+            aria-controls="login-modal-dialog"
+            @click="openModal('register')"
+          >
+            <span>{{ t('auth.registerLinkPrefix') }}</span><strong>{{ t('auth.registerLink') }}</strong>
+          </button>
         </div>
 
         <!-- 拼贴流程条：发布任务 → 定位地点 → 匹配最近邻居 -->
@@ -504,6 +691,9 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!-- 语言切换：视觉上固定在右上角，DOM 顺序排在入口之后，不抢占“视障人士专用入口”的首位焦点 -->
+    <LangSwitcher class="login-lang-switcher" />
+
     <!-- ============ 居中悬浮登录卡片弹窗（Teleport 到 body） ============ -->
     <Teleport to="body">
       <Transition name="login-modal-fade" @after-leave="handleAfterLeave">
@@ -528,10 +718,12 @@ onBeforeUnmount(() => {
             >
               <header class="modal-header">
                 <div class="modal-heading">
-                  <span class="modal-brand-mark" aria-hidden="true"><el-icon><Lock /></el-icon></span>
+                  <span class="modal-brand-mark" aria-hidden="true">
+                    <el-icon><component :is="modalMode === 'login' ? Lock : UserFilled" /></el-icon>
+                  </span>
                   <div class="modal-heading-text">
-                    <h2 id="login-modal-title">{{ t('auth.modalTitle') }}</h2>
-                    <p id="login-modal-desc">{{ t('auth.modalDesc') }}</p>
+                    <h2 id="login-modal-title">{{ modalMode === 'login' ? t('auth.modalTitle') : t('auth.registerTitle') }}</h2>
+                    <p id="login-modal-desc">{{ modalMode === 'login' ? t('auth.modalDesc') : t('auth.registerDesc') }}</p>
                   </div>
                 </div>
                 <button
@@ -545,7 +737,32 @@ onBeforeUnmount(() => {
               </header>
 
               <div class="modal-body">
-                <el-form class="login-form" :aria-label="t('auth.formLabel')" @submit.prevent="handleLogin">
+                <!-- 登录 / 注册 切换：纸片分段控件，aria-pressed 标明当前模式 -->
+                <div class="mode-switch" role="group" :aria-label="t('auth.modeSwitchAria')">
+                  <button
+                    type="button"
+                    class="mode-btn"
+                    :class="{ active: modalMode === 'login' }"
+                    :aria-pressed="modalMode === 'login'"
+                    @click="switchMode('login')"
+                  >{{ t('auth.tabLogin') }}</button>
+                  <button
+                    type="button"
+                    class="mode-btn"
+                    :class="{ active: modalMode === 'register' }"
+                    :aria-pressed="modalMode === 'register'"
+                    @click="switchMode('register')"
+                  >{{ t('auth.tabRegister') }}</button>
+                </div>
+
+                <el-form
+                  class="login-form"
+                  :class="{ 'register-form': modalMode === 'register' }"
+                  :aria-label="modalMode === 'login' ? t('auth.formLabel') : t('auth.registerFormLabel')"
+                  novalidate
+                  @submit.prevent="handleModalSubmit"
+                >
+                  <template v-if="modalMode === 'login'">
                   <el-form-item>
                     <label class="field-label" for="login-modal-username">{{ t('auth.account') }}</label>
                     <el-input
@@ -594,6 +811,133 @@ onBeforeUnmount(() => {
                       </template>
                     </el-input>
                   </el-form-item>
+                  </template>
+
+                  <!-- 注册表单：昵称、账号、密码、确认密码为必填；手机号与社区选填 -->
+                  <template v-else>
+                    <el-form-item>
+                      <label class="field-label" for="register-name">{{ t('auth.registerName') }}</label>
+                      <el-input
+                        id="register-name"
+                        v-model="registerForm.name"
+                        name="name"
+                        size="large"
+                        maxlength="20"
+                        :placeholder="t('auth.registerNamePlaceholder')"
+                        :prefix-icon="User"
+                        autocomplete="name"
+                        required
+                        aria-required="true"
+                        :aria-invalid="regErrors.name ? 'true' : 'false'"
+                        :aria-describedby="regErrors.name ? 'register-name-error' : undefined"
+                        @input="clearRegError('name')"
+                      />
+                      <p v-if="regErrors.name" id="register-name-error" class="field-error" role="alert">{{ t(regErrors.name) }}</p>
+                    </el-form-item>
+                    <el-form-item>
+                      <label class="field-label" for="register-account">{{ t('auth.registerAccount') }}</label>
+                      <el-input
+                        id="register-account"
+                        v-model="registerForm.account"
+                        name="account"
+                        size="large"
+                        maxlength="20"
+                        :placeholder="t('auth.registerAccountPlaceholder')"
+                        :prefix-icon="Postcard"
+                        autocomplete="username"
+                        required
+                        aria-required="true"
+                        :aria-invalid="regErrors.account ? 'true' : 'false'"
+                        :aria-describedby="regErrors.account ? 'register-account-error' : undefined"
+                        @input="clearRegError('account')"
+                      />
+                      <p v-if="regErrors.account" id="register-account-error" class="field-error" role="alert">{{ t(regErrors.account) }}</p>
+                    </el-form-item>
+                    <el-form-item>
+                      <label class="field-label" for="register-password">{{ t('auth.registerPassword') }}</label>
+                      <el-input
+                        id="register-password"
+                        v-model="registerForm.password"
+                        name="new-password"
+                        size="large"
+                        maxlength="20"
+                        :placeholder="t('auth.registerPasswordPlaceholder')"
+                        :type="registerPasswordType"
+                        :prefix-icon="Lock"
+                        autocomplete="new-password"
+                        required
+                        aria-required="true"
+                        :aria-invalid="regErrors.password ? 'true' : 'false'"
+                        :aria-describedby="regErrors.password ? 'register-password-error' : undefined"
+                        @input="clearRegError('password')"
+                      >
+                        <template #suffix>
+                          <button
+                            class="password-toggle"
+                            type="button"
+                            :aria-label="t('auth.showPassword')"
+                            :aria-pressed="showRegisterPassword"
+                            aria-controls="register-password register-confirm"
+                            @click="showRegisterPassword = !showRegisterPassword"
+                          >
+                            <el-icon aria-hidden="true"><View v-if="!showRegisterPassword" /><Hide v-else /></el-icon>
+                          </button>
+                        </template>
+                      </el-input>
+                      <p v-if="regErrors.password" id="register-password-error" class="field-error" role="alert">{{ t(regErrors.password) }}</p>
+                    </el-form-item>
+                    <el-form-item>
+                      <label class="field-label" for="register-confirm">{{ t('auth.registerConfirm') }}</label>
+                      <el-input
+                        id="register-confirm"
+                        v-model="registerForm.confirm"
+                        name="confirm-password"
+                        size="large"
+                        maxlength="20"
+                        :placeholder="t('auth.registerConfirmPlaceholder')"
+                        :type="registerPasswordType"
+                        :prefix-icon="Lock"
+                        autocomplete="new-password"
+                        required
+                        aria-required="true"
+                        :aria-invalid="regErrors.confirm ? 'true' : 'false'"
+                        :aria-describedby="regErrors.confirm ? 'register-confirm-error' : undefined"
+                        @input="clearRegError('confirm')"
+                      />
+                      <p v-if="regErrors.confirm" id="register-confirm-error" class="field-error" role="alert">{{ t(regErrors.confirm) }}</p>
+                    </el-form-item>
+                    <el-form-item>
+                      <label class="field-label" for="register-phone">{{ t('auth.registerPhone') }}</label>
+                      <el-input
+                        id="register-phone"
+                        v-model="registerForm.phone"
+                        name="phone"
+                        size="large"
+                        maxlength="11"
+                        inputmode="tel"
+                        :placeholder="t('auth.registerPhonePlaceholder')"
+                        :prefix-icon="Iphone"
+                        autocomplete="tel"
+                        :aria-invalid="regErrors.phone ? 'true' : 'false'"
+                        :aria-describedby="regErrors.phone ? 'register-phone-error' : undefined"
+                        @input="clearRegError('phone')"
+                      />
+                      <p v-if="regErrors.phone" id="register-phone-error" class="field-error" role="alert">{{ t(regErrors.phone) }}</p>
+                    </el-form-item>
+                    <el-form-item>
+                      <label class="field-label" for="register-community">{{ t('auth.registerCommunity') }}</label>
+                      <el-input
+                        id="register-community"
+                        v-model="registerForm.community"
+                        name="community"
+                        size="large"
+                        maxlength="20"
+                        :placeholder="t('auth.registerCommunityPlaceholder')"
+                        :prefix-icon="Location"
+                        autocomplete="off"
+                      />
+                    </el-form-item>
+                  </template>
 
                   <!-- 内联错误提示区域：role=alert 立即播报，tabindex 便于键盘聚焦复查 -->
                   <div
@@ -617,13 +961,15 @@ onBeforeUnmount(() => {
                     :disabled="loading"
                     :aria-busy="loading"
                   >
-                    {{ loading ? t('auth.submitting') : t('auth.submit') }}
-                    <span v-if="loading" class="sr-only">{{ t('auth.submittingA11y') }}</span>
+                    {{ modalMode === 'login'
+                      ? (loading ? t('auth.submitting') : t('auth.submit'))
+                      : (loading ? t('auth.registerSubmitting') : t('auth.registerSubmit')) }}
+                    <span v-if="loading" class="sr-only">{{ modalMode === 'login' ? t('auth.submittingA11y') : t('auth.registerSubmittingA11y') }}</span>
                     <el-icon v-if="!loading" class="button-arrow" aria-hidden="true"><ArrowRight /></el-icon>
                   </el-button>
                 </el-form>
 
-                <div class="demo-box">
+                <div v-if="modalMode === 'login'" class="demo-box">
                   <div class="demo-box-head">
                     <span><i aria-hidden="true"></i> {{ t('auth.demoTitle') }}</span>
                     <button type="button" :aria-label="t('auth.fillOneClickA11y')" @click="fillDemo">
@@ -640,6 +986,7 @@ onBeforeUnmount(() => {
                   </div>
                   <p>{{ t('auth.demoNote') }}</p>
                 </div>
+                <p v-else class="register-note">{{ t('auth.registerNote') }}</p>
 
                 <div class="form-bottom">
                   <span>{{ t('auth.footerDemo') }}</span>
@@ -946,7 +1293,7 @@ onBeforeUnmount(() => {
   height: 62px; padding: 0 38px;
   border: 2.5px solid #2a1b12;
   border-radius: 16px 22px 14px 24px / 22px 14px 24px 16px;
-  background: #d45832; color: #fff8ec;
+  background: #c0492a; color: #fff8ec;
   font-family: var(--font-ui); font-size: 19px; font-weight: 900; letter-spacing: 5px;
   box-shadow: 5px 5px 0 #2a1b12;
   transform: rotate(-1.5deg);
@@ -955,7 +1302,7 @@ onBeforeUnmount(() => {
 .entry-login-button.el-button:hover,
 .entry-login-button.el-button:focus-visible,
 .entry-login-button.el-button:focus {
-  background: #b8432a; color: #fff8ec;
+  background: #a8441f; color: #fff8ec;
   transform: rotate(0deg) translateY(-2px);
   box-shadow: 7px 7px 0 #2a1b12;
 }
@@ -966,6 +1313,26 @@ onBeforeUnmount(() => {
 .cta-arrow { font-size: 22px; font-weight: 900; margin-left: 2px; transition: transform .18s; }
 .entry-login-button:hover .cta-arrow { transform: translateX(4px); }
 .cta-note { font-family: "Segoe Print", "Comic Sans MS", "Bradley Hand", cursive; font-size: 14px; color: #7a4a28; font-weight: 700; transform: rotate(2deg); }
+.register-entry-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px dashed #b99165;
+  border-radius: 10px;
+  background: rgba(255, 248, 236, .72);
+  color: #6b4423;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color .15s, background .15s, border-color .15s, transform .15s;
+}
+.register-entry-link strong { color: #b8432a; font-weight: 900; text-decoration: underline; text-underline-offset: 3px; }
+.register-entry-link:hover { background: #fdf0dc; border-color: #8a5a34; transform: rotate(-1deg); }
+.register-entry-link:hover strong { color: #8f331c; }
+.register-entry-link:focus-visible { outline: 3px solid #2a1b12; outline-offset: 2px; }
 
 /* 流程条 */
 .flow-strip {
@@ -979,7 +1346,13 @@ onBeforeUnmount(() => {
 .chip-2 { background: #d45832; }
 .chip-3 { background: #6f7d4e; }
 .flow-step b { display: block; font-size: 12.5px; color: #2a1b12; font-weight: 900; white-space: nowrap; }
-.flow-step small { display: block; font-size: 10px; color: #8a6a45; font-weight: 700; white-space: nowrap; }
+.flow-step small { display: block; font-size: 10px; color: #7a5a36; font-weight: 700; white-space: nowrap; }
+
+/* 登录页右上角语言切换：触控目标补足到 44×44，不影响原有胶囊外观 */
+.login-lang-switcher :deep(.lang-switcher__btn) {
+  min-width: 44px;
+  min-height: 44px;
+}
 .flow-arrow { color: #d45832; font-size: 18px; font-weight: 900; flex-shrink: 0; }
 
 /* 数据卡 */
@@ -1043,6 +1416,62 @@ onBeforeUnmount(() => {
 
 .login-form { margin-top: 4px; }
 .login-form :deep(.el-form-item) { display: block; margin-bottom: 20px; }
+.login-form.register-form :deep(.el-form-item) { margin-bottom: 15px; }
+
+/* 登录 / 注册 分段切换：纸片票根风格 */
+.mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 6px;
+  background: #fbf1de;
+  border: 1.5px dashed #dcc39a;
+  border-radius: 12px;
+}
+.mode-btn {
+  min-height: 40px;
+  border: 1.5px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #75583a;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: color .15s, background .15s, border-color .15s, transform .15s, box-shadow .15s;
+}
+.mode-btn:hover { color: #b8432a; }
+.mode-btn.active {
+  color: #fff8ec;
+  background: #d45832;
+  border-color: #2a1b12;
+  box-shadow: 2.5px 2.5px 0 #2a1b12;
+  transform: rotate(-.6deg);
+}
+.mode-btn:focus-visible { outline: 3px solid #2a1b12; outline-offset: 2px; }
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 7px 0 0;
+  color: #a83c2c;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.register-note {
+  margin: 18px 0 0;
+  padding: 11px 13px;
+  border: 1.5px dashed #e0c9a4;
+  border-radius: 11px;
+  background: #fbf1de;
+  color: #75583a;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+}
 .field-label { display: block; margin-bottom: 10px; color: #3b2416; font-size: 12px; font-weight: 800; }
 .login-form :deep(.el-input__wrapper) { min-height: 48px; padding: 0 15px; border-radius: 11px; background: #fdf6e7; box-shadow: 0 0 0 1.5px #d8c39e inset; }
 .login-form :deep(.el-input__wrapper.is-focus) { box-shadow: 0 0 0 1.5px #c0492a inset, 0 0 0 3px rgba(192, 73, 42, .18); }
@@ -1150,5 +1579,6 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .login-modal-fade-enter-active, .login-modal-fade-leave-active,
   .login-modal-pop-enter-active, .login-modal-pop-leave-active { transition-duration: 0.01ms; }
+  .mode-btn, .register-entry-link { transition: none; }
 }
 </style>

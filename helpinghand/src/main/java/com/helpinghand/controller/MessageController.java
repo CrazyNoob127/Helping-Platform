@@ -10,6 +10,7 @@ import com.helpinghand.service.MessageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -59,6 +60,13 @@ public class MessageController {
     @PutMapping("/read-all")
     public Result<Void> readAll() {
         messageService.markAllRead(CurrentUser.get());
+        return Result.success();
+    }
+
+    @Operation(summary = "删除会话（仅删除当前用户自己的会话记录）")
+    @DeleteMapping("/conversations/{conversationId}")
+    public Result<Void> deleteConversation(@PathVariable String conversationId) {
+        messageService.deleteConversation(conversationId, CurrentUser.get());
         return Result.success();
     }
 

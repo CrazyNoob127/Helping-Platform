@@ -4,6 +4,8 @@ import com.helpinghand.common.CurrentUser;
 import com.helpinghand.common.Result;
 import com.helpinghand.dto.LoginRequest;
 import com.helpinghand.dto.LoginResponse;
+import com.helpinghand.dto.RegisterRequest;
+import com.helpinghand.dto.SessionStatus;
 import com.helpinghand.entity.SysUser;
 import com.helpinghand.service.AuthService;
 import com.helpinghand.service.UserService;
@@ -43,15 +45,32 @@ public class AuthController {
         return Result.success();
     }
 
+    @Operation(summary = "校验当前 token 是否有效（供前端路由守卫使用）")
+    @GetMapping("/session")
+    public Result<SessionStatus> session(HttpServletRequest request) {
+        String header = request.getHeader("Authorization");
+        String token = "";
+        if (header != null && header.startsWith("Bearer ")) {
+            token = header.substring(7);
+        }
+        return Result.success("common.success", authService.session(token));
+    }
+
     @Operation(summary = "当前登录用户")
     @GetMapping("/me")
     public Result<SysUser> me() {
         return Result.success(userService.getById(CurrentUser.get()));
     }
 
-    @Operation(summary = "注册（前端暂无注册页，保留接口）")
+    @Operation(summary = "注册新用户")
     @PostMapping("/register")
-    public Result<SysUser> register(@RequestBody SysUser user) {
-        return Result.success("auth.registerSuccess", userService.register(user));
+    public Result<SysUser> register(@RequestBody RegisterRequest request) {
+        SysUser payload = new SysUser();
+        payload.setAccount(request.getAccount());
+        payload.setPassword(request.getPassword());
+        payload.setName(request.getName());
+        payload.setPhone(request.getPhone());
+        payload.setCommunity(request.getCommunity());
+        return Result.success("auth.registerSuccess", userService.register(payload));
     }
 }

@@ -100,6 +100,20 @@ public class MessageService {
                 .set(SysMessage::getIsRead, 1));
     }
 
+    /**
+     * 删除会话：只清理当前用户名下的消息记录，不影响会话中其他用户自己的副本。
+     * 会话不存在或不属于当前用户时返回 404（message.conversationNotFound）。
+     */
+    @Transactional
+    public void deleteConversation(String conversationId, String userId) {
+        int removed = messageMapper.delete(new LambdaQueryWrapper<SysMessage>()
+                .eq(SysMessage::getConversationId, conversationId)
+                .eq(SysMessage::getUserId, userId));
+        if (removed == 0) {
+            throw new BusinessException(404, "message.conversationNotFound");
+        }
+    }
+
     @Transactional
     public ChatMessageVO send(String conversationId, String content, String userId) {
         if (content == null || content.isBlank()) {

@@ -26,6 +26,29 @@ interface BackendLoginResult {
   role: 'user' | 'admin' | '普通用户' | '互助达人' | '管理员'
 }
 
+export interface RegisterPayload {
+  account: string
+  password: string
+  name: string
+  phone?: string
+  community?: string
+}
+
+export interface RegisterResult {
+  userId: string
+  account: string
+  nickname: string
+  avatar?: string
+}
+
+/** 后端 GetById 返回的用户对象（注册接口返回 SysUser） */
+interface BackendRegisterResult {
+  id: string
+  account: string
+  name: string
+  avatar?: string
+}
+
 const MOCK_LOGIN: LoginResult = {
   token: 'mock-token-dashou',
   userId: 'U2026001',
@@ -55,7 +78,65 @@ export async function login(payload: LoginPayload): Promise<LoginResult> {
   }
 }
 
+/** 注册新用户：接口路径与后端保持一致（/api/auth/register），不改变现有业务 */
+export async function register(payload: RegisterPayload): Promise<RegisterResult> {
+  if (USE_MOCK) {
+    await new Promise((resolve) => window.setTimeout(resolve, 300))
+    return {
+      userId: `U-MOCK-${Date.now()}`,
+      account: payload.account,
+      nickname: payload.name || payload.account,
+      avatar: (payload.name || payload.account).slice(0, 1)
+    }
+  }
+  // silent：由登录页自行展示字段级 / 错误框提示，避免与全局 Toast 重复
+  const { data } = await request.post<ApiResult<BackendRegisterResult>>('/auth/register', payload, { silent: true })
+  const raw = data.data
+  return {
+    userId: raw.id,
+    account: raw.account,
+    nickname: raw.name,
+    avatar: raw.avatar
+  }
+}
+
 export async function logout(): Promise<void> {
   if (USE_MOCK) return
   await request.post('/auth/logout')
+}
+
+export interface SessionResult {
+  valid: boolean
+  userId: string
+  account: string
+  nickname: string
+  avatar: string
+  role: 'user' | 'admin'
+}
+
+/**
+ * 校验本地 token 是否仍被后端认可。
+ * 后端 TokenStore 为内存存储：退出登录或服务重启后 token 会失效，此时 valid=false。
+ */
+export async function fetchSession(): Promise<SessionResult> {
+  if (USE_MOCK) {
+    let stored: { account?: string; token?: string; userId?: string; nickname?: string; avatar?: string; role?: string } | null = null
+    try {
+      const raw = localStorage.getItem('dashou-user')
+      stored = raw ? JSON.parse(raw) : null
+    } catch {
+      stored = null
+    }
+    const valid = Boolean(stored && stored.account && stored.token)
+    return {
+      valid,
+      userId: stored?.userId ?? '',
+      account: stored?.account ?? '',
+      nickname: stored?.nickname ?? '',
+      avatar: stored?.avatar ?? '',
+      role: stored?.role === 'admin' ? 'admin' : 'user'
+    }
+  }
+  const { data } = await request.get<ApiResult<SessionResult>>('/auth/session', { silent: true, timeout: 6000 })
+  return data.data ?? { valid: false, userId: '', account: '', nickname: '', avatar: '', role: 'user' }
 }

@@ -107,11 +107,26 @@ public class UserService {
         if (payload.getAccount() == null || payload.getAccount().isBlank()) {
             throw new BusinessException("user.accountRequired");
         }
+        String account = payload.getAccount().trim();
+        if (!account.matches("[A-Za-z0-9_]{3,20}")) {
+            throw new BusinessException("user.accountInvalid");
+        }
         if (payload.getPassword() == null || payload.getPassword().isBlank()) {
             throw new BusinessException("user.passwordRequired");
         }
+        if (payload.getPassword().length() < 6 || payload.getPassword().length() > 20) {
+            throw new BusinessException("user.passwordLength");
+        }
+        String registerName = payload.getName() == null ? "" : payload.getName().trim();
+        if (!registerName.isEmpty() && (registerName.length() < 2 || registerName.length() > 20)) {
+            throw new BusinessException("user.nameLength");
+        }
+        String registerPhone = payload.getPhone() == null ? "" : payload.getPhone().trim();
+        if (!registerPhone.isEmpty() && !registerPhone.matches("1[3-9]\\d{9}")) {
+            throw new BusinessException("user.phoneInvalid");
+        }
         Long exists = userMapper.selectCount(new LambdaQueryWrapper<SysUser>()
-                .eq(SysUser::getAccount, payload.getAccount().trim()));
+                .eq(SysUser::getAccount, account));
         if (exists != null && exists > 0) {
             throw new BusinessException("user.accountExists");
         }
