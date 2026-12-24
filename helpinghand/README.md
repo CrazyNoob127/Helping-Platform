@@ -115,6 +115,9 @@ npm run dev          # http://localhost:5174（原 5173 已被占用）
 | 订单 `/api/order` | `GET /list`、`GET /{id}`、`POST /accept`、`POST /{id}/start`、`POST /{id}/submit`、`POST /{id}/confirm`、`POST /{id}/cancel`、`POST /task/{taskId}/submit`、`POST /task/{taskId}/cancel`、`GET /my` |
 | 评价 `/api/evaluation` | `POST ""`、`GET /list`、`GET /user/{userId}`、`GET /all` |
 | 消息 `/api/message` | `GET /conversations`、`GET /list`、`GET /unread-count`、`PUT /{conversationId}/read`、`PUT /read-all`、`POST /send` |
+| 语音识别 `/api/asr`（代理本地 AI 服务） | `POST /transcribe`（multipart 上传音频，FunASR 转写） |
+| 语种识别 `/api/lid`（代理本地 AI 服务） | `POST /recognize`（文本语种）、`POST /recognize-audio`（音频语种，声学模型 w2v_base_lid15_v2） |
+| 固定客服 `/api/customer-service`（代理 Ollama） | `GET /history`、`DELETE /history`、`POST /chat`（SSE 流式对话：meta / status / delta / done / error） |
 | 管理 `/api/admin` | `GET /dashboard`、`GET /users`、`PATCH /users/{id}/status`、`POST /users/{id}/notify`、`GET /tasks`、`PATCH /tasks/{id}/status`、`GET /orders`、`GET /matches`、`GET /evaluations`、`PATCH /evaluations/{id}/verify`、`GET /categories`、`GET /config`、`PUT /config`、`POST /password` |
 
 登录后前端会把 token 放进 `Authorization: Bearer <token>`。未带 token 时后端回退到演示用户 `U2026001`，方便直接调试接口。
