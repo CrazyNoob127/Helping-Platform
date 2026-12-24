@@ -7,8 +7,16 @@
 | 目录 | 说明 | 技术栈 |
 | --- | --- | --- |
 | [`helpinghand/`](./helpinghand) | 后端服务（认证注册、用户、任务、智能匹配、订单、评价、消息、无障碍免登录发布、管理后台接口） | Java 17 / Spring Boot 3.3 / MySQL 8.0 / MyBatis-Plus / Maven |
-| [`helpinghand-platform/`](./helpinghand-platform) | 前端界面（用户端 + 管理端 + 视障免登录发布视图） | Vue 3.5 / Vite / TypeScript / Element Plus / Pinia / ECharts / i18n |
+| [`helpinghand-platform/`](./helpinghand-platform) | 前端界面（用户端 + 管理端 + 视障免登录发布视图；暖色拼贴视觉、中英文 i18n、全站移动端适配） | Vue 3.5 / Vite / TypeScript / Element Plus / Pinia / ECharts / vue-i18n |
 | [`ai_service/`](./ai_service) | 本地 AI 微服务：文本/音频语种识别（LID）、FunASR 语音识别、Ollama 客服封装，仅监听本机 | Python 3 / FastAPI / FunASR / wav2vec2 / Ollama |
+
+## 核心特性
+
+- **暖色拼贴视觉**：奶油纸 / 牛皮纸底、陶土红主操作、深棕描边、硬偏移阴影，结合票根 / 便签 / 胶带 / 印章元素；设计令牌统一在 `helpinghand-platform/src/assets/styles/tokens.scss`。
+- **本地 AI 全链路**：文本 LID + wav2vec2 声学 LID（支持录音与上传音频）、FunASR 本地语音识别、Ollama Qwen3 流式客服；不启用 Whisper 或云端兜底。
+- **无障碍**：登录页视障人士免登录入口 `/accessible/publish`；高对比大字号独立发布页、键盘焦点环、屏幕阅读器播报、44px 触控目标与 `prefers-reduced-motion`。
+- **移动端适配**：主断点 `max-width: 768px`；移动端顶部栏改为侧边抽屉导航，固定客服全屏化，全部用户端页面无横向滚动；桌面端（>768px）布局、样式与交互保持原样。
+- **中英文 i18n**：导航、表单、AI 状态、无障碍发布页均支持中英文切换。
 
 ## 快速开始
 
@@ -40,7 +48,7 @@
 - 只结束命令行中包含 `helpinghand` / `ai_service` / `uvicorn main:app` 的进程，**不会误杀 8080 上的其他项目或 5173 上的旧 Vite**；
 - 日志：`logs\backend.log`、`logs\frontend.log`、`logs\ai.log`；运行信息：`logs\run.json`（记录三端端口与 PID，供 `-Status` / `-Stop` 精确使用）；
 - 启动后入口：`http://localhost:5174/` 未登录自动跳转 `/login`，视障人士免登录发布页为 `http://localhost:5174/accessible/publish`；本地 AI 健康检查 `http://127.0.0.1:8000/health`；
-- 手机访问：手机与电脑连接**同一 Wi-Fi**，打开启动日志/状态里打印的 `http://<电脑局域网IP>:5174/`（当前机器为 `http://10.215.98.81:5174/`）；手机上的 `localhost` 指向手机自身，不能用来访问电脑。Vite 已监听 `0.0.0.0`，后端 CORS 已允许 `10.x / 172.x / 192.168.x` 局域网来源；若校园网开启了 AP 隔离，可改用电脑开热点让手机连接后再访问；
+- 手机访问：手机与电脑连接**同一 Wi-Fi**，打开启动日志/状态里打印的 `http://<电脑局域网IP>:5174/`（当前机器为 `http://10.215.98.81:5174/`）；手机上的 `localhost` 指向手机自身，不能用来访问电脑。Vite 已监听 `0.0.0.0`，后端 CORS 已允许 `10.x / 172.x / 192.168.x` 局域网来源；若校园网开启了 AP 隔离，可改用电脑开热点让手机连接后再访问。手机端会自动启用抽屉导航与单列布局；
 - 启动时会探测 `GET /api/auth/session` 确认后端已包含最新登录守卫与视障发布接口；若后端源码有更新，使用 `-Restart` 或 `-Rebuild` 让新代码生效。
 
 ### 1. 初始化数据库
@@ -89,16 +97,30 @@ npm run dev:5175                    # 固定 5175，占不到就报错
 # 或改 .env.development 的 VITE_DEV_PORT=5175
 ```
 
-### 4. 启动本地 AI 服务（视障语音发布 / 语种识别）
+### 4. 启动本地 AI 服务（视障语音发布 / 语种识别 / 固定客服）
 
 一键脚本默认已拉起 `ai_service`（`127.0.0.1:8000`，统一提供 LID 语种识别 + FunASR 语音识别 + Ollama 客服封装）。单独调试时：
 
 ```powershell
-project\ai_service\scripts\start_all.bat    # 或 start_all.ps1
-project\ai_service\scripts\check_env.bat    # 依赖 / 模型 / Ollama / 端口自检
+ai_service\scripts\start_all.bat    # 或 start_all.ps1
+ai_service\scripts\check_env.bat    # 依赖 / 模型 / Ollama / 端口自检
 ```
 
-详细配置见 [`ai_service/README.md`](./ai_service/README.md)。AI 服务只监听本机，前端始终通过后端 `/api` 代理访问，不直接连接 8000。
+本地能力与模型：
+
+- **文本 LID**：`POST /api/lid`，经后端 `/api/lid/recognize` 代理；
+- **声学 LID**：`POST /api/lid/audio`，使用 `models/w2v_base_lid15_v2/ckpt_best.pt`（wav2vec2-base + mean pooling + GELU + 15 语种闭集），经后端 `/api/lid/recognize-audio` 代理；支持前端录音与上传音频；
+- **语音识别**：FunASR 本地模型，仅使用本地模型，不启用 Whisper 或其他备用 ASR；
+- **固定客服**：Ollama `127.0.0.1:11434` 上的 Qwen3，经后端 `/api/customer-service/chat` 以 SSE 流式返回。
+
+详细配置、接口格式与模型说明见 [`ai_service/README.md`](./ai_service/README.md)。AI 服务只监听本机，前端始终通过后端 `/api` 代理访问，不直接连接 8000。
+
+## 移动端适配
+
+- 主断点：`max-width: 768px`；桌面端（>768px）保持原有布局、样式和交互不变。
+- 导航：移动端精简为紧凑 Header（44px 汉堡按钮、品牌、语言切换、个人中心 / 登录），点击后从左侧滑出抽屉菜单；支持遮罩 / Esc / 路由跳转关闭、焦点陷阱、滚动锁、`prefers-reduced-motion`。
+- 页面：首页单列堆叠、贴纸卡不再遮挡智能匹配按钮；悬赏筛选与表单全宽；我的任务改用移动卡片列表；详情弹窗与描述列表在窄屏重排；固定客服全屏并适配软键盘与安全区；视障专用发布页保持高对比大字号。
+- 已验证视口：`320 / 360 / 375 / 390 / 414 / 430 / 768`，以及桌面端 `1280 / 1440 / 1920`；用户端全部页面无页面级横向滚动，中英文切换正常。
 
 ## 演示账号
 
