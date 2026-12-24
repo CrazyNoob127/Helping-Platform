@@ -36,11 +36,11 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
-# 跨域白名单：前端开发端口由 5173 换成 5174（Vite 代理同源转发时其实不触发 CORS，
-# 这里保留白名单是为了「前端直连后端」的调试场景，旧端口一并保留以便回滚）
+# 跨域白名单：保留 localhost / 127.0.0.1 调试来源，同时允许手机等局域网设备通过
+# 本机局域网 IP（10.x / 172.16-31.x / 192.168.x）任意开发端口访问 Vite 代理后的接口。
 app:
   cors:
-    allowed-origin-patterns: http://localhost:5174,http://127.0.0.1:5174,http://localhost:5173,http://127.0.0.1:5173
+    allowed-origin-patterns: http://localhost:*,http://127.0.0.1:*,http://192.168.*.*:*,http://10.*.*.*:*,http://172.*.*.*:*
   # 本地 AI 服务（只供后端内网访问，地址与模型名均可用环境变量覆盖，绝不回传前端）
   # 端口规划：ai_service=8000（LID+FunASR 统一入口）、Ollama=11434；Java=8081、前端=5174
   ai:

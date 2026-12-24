@@ -19,8 +19,11 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
 
-    /** 允许的前端来源；默认覆盖新端口 5174 与旧端口 5173（localhost / 127.0.0.1 两种写法） */
-    @Value("${app.cors.allowed-origin-patterns:http://localhost:5174,http://127.0.0.1:5174,http://localhost:5173,http://127.0.0.1:5173}")
+    /**
+     * 允许的前端来源：本地调试（localhost / 127.0.0.1 任意端口）+ 局域网开发访问
+     * （手机与电脑同一 Wi-Fi 时，通过电脑局域网 IP:5174 访问，Origin 为 http://10.x.x.x:5174 等）。
+     */
+    @Value("${app.cors.allowed-origin-patterns:http://localhost:*,http://127.0.0.1:*,http://192.168.*.*:*,http://10.*.*.*:*,http://172.*.*.*:*}")
     private String[] allowedOriginPatterns;
 
     @Override

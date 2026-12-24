@@ -240,6 +240,19 @@ function Resolve-Python {
     return $null
 }
 
+function Get-LanIPv4 {
+    $ips = @()
+    try {
+        $ips = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and
+                $_.InterfaceAlias -notmatch 'vEthernet|WSL|Loopback|VirtualBox|VMware|Docker'
+            } |
+            Select-Object -ExpandProperty IPAddress -Unique)
+    } catch { $ips = @() }
+    return $ips
+}
+
 # ---------------------------------------------------------------- 健康检查
 function Wait-Http {
     param([string]$Url, [int]$TimeoutSec = 90, [string]$Label = '')
@@ -435,6 +448,11 @@ function Show-Status {
     }
     Write-Info '日志：logs\backend.log / logs\frontend.log / logs\ai.log'
     Write-Info "入口：http://localhost:$fPort/ （首次访问自动跳转 /login）；视障发布：http://localhost:$fPort/accessible/publish"
+    if (Test-PortBusy $fPort) {
+        foreach ($ip in @(Get-LanIPv4)) {
+            Write-Info "手机访问：http://${ip}:$fPort/ （手机与电脑连接同一 Wi-Fi）"
+        }
+    }
 }
 
 function Stop-All {
@@ -747,6 +765,9 @@ function Start-All {
     Write-Host '  搭把手 HelpingHand 已启动' -ForegroundColor Green
     Write-Host '------------------------------------------------------------' -ForegroundColor Cyan
     Write-Host "  前端页面   http://localhost:$fPort/  （未登录自动进入 /login）" -ForegroundColor White
+    foreach ($ip in @(Get-LanIPv4)) {
+        Write-Host "  手机访问   http://${ip}:$fPort/  （手机与电脑连接同一 Wi-Fi）" -ForegroundColor White
+    }
     Write-Host "  视障发布   http://localhost:$fPort/accessible/publish" -ForegroundColor White
     Write-Host "  后端接口   http://localhost:$bPort/api" -ForegroundColor White
     if ($aiResult) {

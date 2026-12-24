@@ -40,6 +40,7 @@
 - 只结束命令行中包含 `helpinghand` / `ai_service` / `uvicorn main:app` 的进程，**不会误杀 8080 上的其他项目或 5173 上的旧 Vite**；
 - 日志：`logs\backend.log`、`logs\frontend.log`、`logs\ai.log`；运行信息：`logs\run.json`（记录三端端口与 PID，供 `-Status` / `-Stop` 精确使用）；
 - 启动后入口：`http://localhost:5174/` 未登录自动跳转 `/login`，视障人士免登录发布页为 `http://localhost:5174/accessible/publish`；本地 AI 健康检查 `http://127.0.0.1:8000/health`；
+- 手机访问：手机与电脑连接**同一 Wi-Fi**，打开启动日志/状态里打印的 `http://<电脑局域网IP>:5174/`（当前机器为 `http://10.215.98.81:5174/`）；手机上的 `localhost` 指向手机自身，不能用来访问电脑。Vite 已监听 `0.0.0.0`，后端 CORS 已允许 `10.x / 172.x / 192.168.x` 局域网来源；若校园网开启了 AP 隔离，可改用电脑开热点让手机连接后再访问；
 - 启动时会探测 `GET /api/auth/session` 确认后端已包含最新登录守卫与视障发布接口；若后端源码有更新，使用 `-Restart` 或 `-Rebuild` 让新代码生效。
 
 ### 1. 初始化数据库
