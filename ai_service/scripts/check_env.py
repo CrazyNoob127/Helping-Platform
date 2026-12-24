@@ -26,12 +26,18 @@ def main() -> int:
         print("  ! 当前解释器不是 D:\\Anaconda\\envs\\SDXX\\python.exe")
 
     print("\n[packages]")
-    for name in ("fastapi", "uvicorn", "pydantic", "multipart", "requests", "numpy", "soundfile", "torch", "torchaudio"):
+    for name in ("fastapi", "uvicorn", "pydantic", "multipart", "requests", "numpy", "soundfile", "torch", "torchaudio", "transformers"):
         exists = importlib.util.find_spec(name) is not None
         print(f"  {OK if exists else FAIL} {name}")
         problems += 0 if exists else 1
 
     print("\n[models / source]")
+    if s.lid_acoustic_enabled:
+        ok = s.lid_checkpoint.is_file()
+        print(f"  {OK if ok else FAIL} LID acoustic checkpoint: {s.lid_checkpoint}")
+        problems += 0 if ok else 1
+    else:
+        print(f"  SKIP LID acoustic disabled (LID_ACOUSTIC_ENABLED=false)")
     src = s.funasr_source_dir
     ok = (src / "funasr" / "__init__.py").is_file()
     print(f"  {OK if ok else FAIL} FunASR source: {src}")

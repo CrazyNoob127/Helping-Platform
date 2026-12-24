@@ -77,9 +77,20 @@ class Settings:
     port: int
     log_level: str
 
-    # ---- 文本 LID ----
+    # ---- 文本 LID（规则引擎，用于纯文本输入）----
     lid_confidence: float
     lid_max_chars: int
+
+    # ---- 声学 LID（wav2vec2，w2v_base_lid15_v2，15 语种闭集，用于音频输入）----
+    lid_acoustic_enabled: bool
+    lid_checkpoint: Path
+    lid_device: str
+    lid_window_seconds: float
+    lid_hop_seconds: float
+    lid_min_seconds: float
+    lid_acoustic_confidence: float
+    lid_min_margin: float
+    lid_min_window_agreement: float
 
     # ---- FunASR ----
     asr_max_bytes: int
@@ -113,6 +124,15 @@ def get_settings() -> Settings:
         log_level=_str("LOG_LEVEL", "INFO").upper(),
         lid_confidence=_float("LID_CONFIDENCE", 0.55),
         lid_max_chars=_int("LID_MAX_CHARS", 1000),
+        lid_acoustic_enabled=_bool("LID_ACOUSTIC_ENABLED", True),
+        lid_checkpoint=_path("LID_CHECKPOINT", "models/w2v_base_lid15_v2/ckpt_best.pt"),
+        lid_device=_str("LID_DEVICE", "auto"),
+        lid_window_seconds=_float("LID_WINDOW_SECONDS", 5.0),
+        lid_hop_seconds=_float("LID_HOP_SECONDS", 1.0),
+        lid_min_seconds=_float("LID_MIN_SECONDS", 0.5),
+        lid_acoustic_confidence=_float("LID_ACOUSTIC_CONFIDENCE", 0.6),
+        lid_min_margin=_float("LID_MIN_MARGIN", 0.15),
+        lid_min_window_agreement=_float("LID_MIN_WINDOW_AGREEMENT", 0.5),
         asr_max_bytes=_int("ASR_MAX_BYTES", 10 * 1024 * 1024),
         asr_max_seconds=_int("ASR_MAX_SECONDS", 30),
         asr_sample_rate=_int("ASR_SAMPLE_RATE", 16000),

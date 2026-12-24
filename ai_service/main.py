@@ -6,7 +6,8 @@
 
 接口：
 - GET  /health              逐项健康检查
-- POST /api/lid             文本语种识别
+- POST /api/lid             文本语种识别（规则引擎）
+- POST /api/lid/audio       音频语种识别（wav2vec2 声学模型，multipart）
 - POST /api/asr             FunASR 语音识别（multipart）
 - POST /api/chat            Ollama 客服对话（SSE，可选调试）
 """

@@ -47,8 +47,12 @@ app:
     lid:
       base-url: ${AI_BASE_URL:http://127.0.0.1:8000}
       path: /api/lid
+      audio-path: /api/lid/audio
       connect-timeout: 1s
       read-timeout: 3s
+      # 声学 LID（w2v_base_lid15_v2）首次加载权重较慢，读超时放宽
+      audio-read-timeout: 120s
+      max-bytes: 10485760
       max-chars: 1000
     asr:
       base-url: ${AI_BASE_URL:http://127.0.0.1:8000}

@@ -23,6 +23,15 @@ class ErrorCode(str, Enum):
     LID_EMPTY_TEXT = "LID_EMPTY_TEXT"
     LID_TEXT_TOO_LONG = "LID_TEXT_TOO_LONG"
     LID_UNAVAILABLE = "LID_UNAVAILABLE"
+    # ---- LID（音频 / 声学模型）----
+    LID_EMPTY_FILE = "LID_EMPTY_FILE"
+    LID_TOO_LARGE = "LID_TOO_LARGE"
+    LID_BAD_FORMAT = "LID_BAD_FORMAT"
+    LID_TOO_LONG = "LID_TOO_LONG"
+    LID_AUDIO_TOO_SHORT = "LID_AUDIO_TOO_SHORT"
+    LID_AUDIO_UNUSABLE = "LID_AUDIO_UNUSABLE"
+    LID_MODEL_MISSING = "LID_MODEL_MISSING"
+    LID_INFERENCE_FAILED = "LID_INFERENCE_FAILED"
     # ---- ASR（仅 FunASR，无任何兜底 ASR）----
     ASR_EMPTY_FILE = "ASR_EMPTY_FILE"
     ASR_TOO_LARGE = "ASR_TOO_LARGE"
@@ -49,6 +58,14 @@ ERROR_META: dict[ErrorCode, tuple[int, str, str]] = {
     ErrorCode.LID_EMPTY_TEXT: (400, "请输入需要识别语种的文字", "Please enter text to detect its language"),
     ErrorCode.LID_TEXT_TOO_LONG: (400, "文字过长，请控制在 {max} 字以内", "Text is too long; keep it within {max} characters"),
     ErrorCode.LID_UNAVAILABLE: (503, "语种识别暂不可用，请稍后重试", "Language detection is temporarily unavailable, please try again later"),
+    ErrorCode.LID_EMPTY_FILE: (400, "请上传非空的音频文件", "Please upload a non-empty audio file"),
+    ErrorCode.LID_TOO_LARGE: (413, "音频文件不能超过 {max} MiB", "Audio file must not exceed {max} MiB"),
+    ErrorCode.LID_BAD_FORMAT: (415, "仅支持 WAV、MP3、FLAC、OGG 音频", "Only WAV, MP3, FLAC and OGG audio are supported"),
+    ErrorCode.LID_TOO_LONG: (422, "音频不能超过 {max} 秒", "Audio must not exceed {max} seconds"),
+    ErrorCode.LID_AUDIO_TOO_SHORT: (422, "音频太短（至少需要 {min} 秒），无法判断语种", "Audio is too short (at least {min} s) to detect the language"),
+    ErrorCode.LID_AUDIO_UNUSABLE: (422, "音频没有有效人声或为静音，请重新录音或上传", "No usable speech in the audio; please record again or upload another file"),
+    ErrorCode.LID_MODEL_MISSING: (503, "语种识别模型缺失或不可用，请稍后重试或手动填写", "Language detection model is missing or unavailable; try again later or fill in the language manually"),
+    ErrorCode.LID_INFERENCE_FAILED: (503, "语种识别失败，请稍后重试或手动填写", "Language detection failed; try again later or fill in the language manually"),
     ErrorCode.ASR_EMPTY_FILE: (400, "请上传非空的音频文件", "Please upload a non-empty audio file"),
     ErrorCode.ASR_TOO_LARGE: (413, "音频文件不能超过 {max} MiB", "Audio file must not exceed {max} MiB"),
     ErrorCode.ASR_BAD_FORMAT: (415, "仅支持 WAV、MP3、FLAC、OGG 音频", "Only WAV, MP3, FLAC and OGG audio are supported"),
@@ -94,7 +111,16 @@ def error_payload(code: ErrorCode, detail: Any = None, **fmt: Any) -> dict[str, 
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
-        return JSONResponse(status_code=exc.status_code, content=error_payload(exc.code, exc.detail))
+        # 直接用 AppError 已按 fmt 格式化好的双语提示，避免 {max}/{min} 等占位符原样返回
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "code": exc.code.value,
+                "message": exc.message,
+                "messageEn": exc.message_en,
+                "detail": exc.detail,
+            },
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:

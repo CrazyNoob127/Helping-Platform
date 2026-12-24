@@ -1,20 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { MagicStick, RefreshRight, WarningFilled } from '@element-plus/icons-vue'
+import { MagicStick, RefreshRight, Upload, WarningFilled } from '@element-plus/icons-vue'
 import VoiceRecordButton from '../common/VoiceRecordButton.vue'
 import RecognizedNote from './RecognizedNote.vue'
-import { recognizeText, toAiError } from '../../api/lid'
+import { recognizeAudio, recognizeText, toAiError } from '../../api/lid'
 import { transcribeAudio } from '../../api/asr'
 import { RECORD_MAX_SECONDS, type RecorderErrorKey } from '../../utils/audioRecorder'
+import { AUDIO_UPLOAD_ACCEPT, validateAudioFile } from '../../utils/audioUpload'
 import { formatRecognizedText, lidDisplayName, lidTagFor } from '../../utils/lidFormat'
 import { currentLocale } from '../../i18n'
 import type { LidResult } from '../../types/ai'
 
 /**
- * 悬赏页「语种识别」：文字或录音 → 本地 FunASR 转写 → 本地 LID 识别 → `识别的文字（语种）`。
+ * 悬赏页「语种识别」：
+ * - 文本输入 → 规则 LID（/api/lid/recognize）；
+ * - 录音 / 上传音频 → 并行调用本地 FunASR 转写 + 本地声学 LID（wav2vec2，/api/lid/recognize-audio）
+ *   → `识别的文字（语种）`；
  * - 识别成功 emit('suggest', tag)：由父级把建议的沟通语言标签加入 LangTagInput（用户仍可编辑 / 删除）；
- * - 失败只在本区域内提示，不影响手动填写沟通语言。
+ * - 任一步失败只在本区域内提示：ASR 失败可改用文字；LID 失败保留转写文字并提示「语种识别不可用」，不自动填标签。
  */
 const emit = defineEmits<{
   suggest: [payload: { tag: string; languageCode: string; languageName: string }]
@@ -34,7 +38,10 @@ const result = ref<{ text: string; languageCode: string; languageName: string; u
 const errorKey = ref('')
 const errorDetail = ref('')
 const copied = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
 const lastBlob = ref<Blob | null>(null)
+const lastAudioName = ref('voice.wav')
+const audioSource = ref<'none' | 'record' | 'upload'>('none')
 let copyTimer: ReturnType<typeof setTimeout> | null = null
 
 const busy = computed(() => phase.value !== 'idle' || recording.value)
@@ -87,6 +94,9 @@ async function recognize(): Promise<void> {
   clearError()
   copied.value = false
   result.value = null
+  // 改为按文本识别：清掉音频重试源，重试时不再重复上传旧音频
+  audioSource.value = 'none'
+  lastBlob.value = null
   phase.value = 'recognizing'
   try {
     const lid = await recognizeText(value)
@@ -100,49 +110,77 @@ async function recognize(): Promise<void> {
   }
 }
 
-async function transcribe(blob: Blob, filename = 'voice.wav'): Promise<void> {
+/**
+ * 录音 / 上传音频统一处理：
+ * 1) 并行请求 FunASR 转写 + 声学 LID（互不阻塞）；
+ * 2) 两者都成功 → 展示 `识别的文字（语种）` 并建议语言标签；
+ * 3) LID 不可用 → 保留转写文字、提示语种识别不可用、不自动填标签（用户可手动填写或点「识别」走文本 LID）；
+ * 4) ASR 失败 → 提示后可重试或改用文字。
+ */
+async function processAudio(blob: Blob, filename: string, source: 'record' | 'upload'): Promise<void> {
   clearError()
   copied.value = false
   result.value = null
-  phase.value = 'transcribing'
+  lastBlob.value = blob
+  lastAudioName.value = filename
+  audioSource.value = source
+  phase.value = source === 'upload' ? 'recognizing' : 'transcribing'
+  const [asrSettled, lidSettled] = await Promise.allSettled([
+    transcribeAudio(blob, filename),
+    recognizeAudio(blob, filename)
+  ])
   try {
-    const asr = await transcribeAudio(blob, filename)
-    const recognized = (asr.text || '').trim()
-    text.value = recognized
+    if (asrSettled.status === 'rejected') {
+      const err = toAiError(asrSettled.reason, 'lid.failed')
+      errorKey.value = err.messageKey || ''
+      errorDetail.value = err.message
+      return
+    }
+    const recognized = (asrSettled.value.text || '').trim()
     if (!recognized) {
       errorKey.value = 'ai.asr.unusable'
       return
     }
-    if (asr.languageCode) {
-      handleLid(
-        {
-          text: recognized,
-          languageCode: asr.languageCode,
-          languageName: asr.languageName || '',
-          confidence: asr.confidence ?? 1,
-          lowConfidence: Boolean(asr.lowConfidence)
-        },
-        recognized
-      )
-      phase.value = 'idle'
-      return
+    text.value = recognized
+    if (lidSettled.status === 'fulfilled') {
+      handleLid(lidSettled.value, recognized)
+    } else {
+      const err = toAiError(lidSettled.reason, 'ai.lid.unavailable')
+      errorKey.value = err.messageKey || 'ai.lid.unavailable'
+      errorDetail.value = err.message
+      result.value = { text: recognized, languageCode: '', languageName: t('lid.unknown'), unknown: true }
     }
-    // ASR 未带语种：再走一次 LID
-    phase.value = 'recognizing'
-    const lid = await recognizeText(recognized)
-    handleLid(lid, lid.text || recognized)
-  } catch (error) {
-    const err = toAiError(error, 'lid.failed')
-    errorKey.value = err.messageKey || ''
-    errorDetail.value = err.message
   } finally {
     phase.value = 'idle'
   }
 }
 
 function onRecorded(blob: Blob) {
-  lastBlob.value = blob
-  void transcribe(blob)
+  void processAudio(blob, 'voice.wav', 'record')
+}
+
+function triggerUpload() {
+  if (busy.value) return
+  fileInput.value?.click()
+}
+
+async function onFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0] || null
+  input.value = ''
+  if (!file) return
+  clearError()
+  copied.value = false
+  result.value = null
+  const check = await validateAudioFile(file)
+  if (!check.ok) {
+    audioSource.value = 'none'
+    lastBlob.value = null
+    errorKey.value = check.errorKey || 'ai.lid.badType'
+    errorDetail.value = ''
+    return
+  }
+  await processAudio(file, file.name || 'audio.wav', 'upload')
 }
 
 const RECORDER_KEYS: Record<RecorderErrorKey, string> = {
@@ -160,12 +198,8 @@ function onRecorderError(key: RecorderErrorKey) {
 }
 
 function retry() {
-  if (errorKey.value.startsWith('ai.asr.') && lastBlob.value) {
-    void transcribe(lastBlob.value)
-    return
-  }
-  if (result.value?.unknown) {
-    void recognize()
+  if (audioSource.value !== 'none' && lastBlob.value) {
+    void processAudio(lastBlob.value, lastAudioName.value, audioSource.value)
     return
   }
   void recognize()
@@ -204,6 +238,8 @@ function clearResult() {
   copied.value = false
   text.value = ''
   lastBlob.value = null
+  audioSource.value = 'none'
+  lastAudioName.value = 'voice.wav'
 }
 
 watch(text, () => {
@@ -249,6 +285,25 @@ watch(text, () => {
         @error="onRecorderError"
         @change="recording = $event"
       />
+      <input
+        ref="fileInput"
+        hidden
+        class="lr-file"
+        type="file"
+        :accept="AUDIO_UPLOAD_ACCEPT"
+        tabindex="-1"
+        @change="onFileChange"
+      />
+      <button
+        type="button"
+        class="lr-upload"
+        :disabled="busy"
+        :aria-label="t('lid.uploadAria', { max: RECORD_MAX_SECONDS })"
+        @click="triggerUpload"
+      >
+        <el-icon aria-hidden="true"><Upload /></el-icon>
+        {{ t('lid.upload') }}
+      </button>
       <button
         type="button"
         class="lr-run"
@@ -350,6 +405,49 @@ watch(text, () => {
 }
 .lang-recognizer :deep(.el-textarea__inner:focus) {
   box-shadow: 0 0 0 1.5px #8a3b22 inset, 0 0 0 3px rgba(138, 59, 34, 0.16);
+}
+.lr-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.lr-upload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1.5px solid #2a1b12;
+  border-radius: 10px;
+  color: #4a2f16;
+  background: #fffdf7;
+  box-shadow: var(--shadow-sticker-sm);
+  font-size: var(--text-sm);
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+}
+.lr-upload:hover:not(:disabled) {
+  background: #fbe1cc;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #2a1b12;
+}
+.lr-upload:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #2a1b12;
+}
+.lr-upload:focus-visible {
+  outline: 3px solid #8a3b22;
+  outline-offset: 2px;
+}
+.lr-upload:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 .lr-toolbar {
   display: flex;
@@ -468,7 +566,8 @@ watch(text, () => {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lr-run { transition: none; }
+  .lr-run,
+  .lr-upload { transition: none; }
   .lr-stamp { transform: none; }
 }
 </style>

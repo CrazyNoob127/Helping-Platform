@@ -24,6 +24,26 @@ LANGUAGE_NAMES: dict[str, str] = {
     "pl": "Polski",
 }
 
+# 声学 LID（w2v_base_lid15_v2）训练标签（ISO-639-3） -> 对外语种代码
+# 与模型 checkpoint 的 labels 列表一致；15 语种闭集。
+LID_CODE_BY_LABEL: dict[str, str] = {
+    "cmn": "zh",
+    "eng": "en",
+    "yue": "yue",
+    "jpn": "ja",
+    "kor": "ko",
+    "vie": "vi",
+    "ind": "id",
+    "tha": "th",
+    "msa": "ms",
+    "tgl": "tl",
+    "ara": "ar",
+    "hin": "hi",
+    "por": "pt",
+    "nld": "nl",
+    "pol": "pl",
+}
+
 # 文字区段 -> 语种（Unicode 码点闭区间）
 SCRIPT_RANGES: tuple[tuple[int, int, str], ...] = (
     (0x3040, 0x30FF, "ja"),  # 平假名 + 片假名

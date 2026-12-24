@@ -63,7 +63,7 @@ public class AsrService {
             throw new BusinessException(503, "ai.asr.unavailable");
         }
         String boundary = "----HH" + UUID.randomUUID().toString().replace("-", "");
-        byte[] body = buildMultipart(boundary, bytes, "audio." + format, mimeOf(format));
+        byte[] body = buildMultipart(boundary, bytes, "audio." + format, mimeOf(format), "auto");
         HttpResponse<String> response;
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(LidService.endpoint(cfg.getBaseUrl(), cfg.getPath())))
@@ -167,7 +167,7 @@ public class AsrService {
         return true;
     }
 
-    private static String mimeOf(String format) {
+    static String mimeOf(String format) {
         return switch (format.toLowerCase(Locale.ROOT)) {
             case "wav" -> "audio/wav";
             case "mp3" -> "audio/mpeg";
@@ -176,7 +176,11 @@ public class AsrService {
         };
     }
 
-    private static byte[] buildMultipart(String boundary, byte[] audio, String filename, String mime) {
+    /**
+     * 组装 multipart 请求体（内存转发，不落地）。
+     * language 非空时追加 language 表单字段；LID 音频接口不需要该字段时传 null。
+     */
+    static byte[] buildMultipart(String boundary, byte[] audio, String filename, String mime, String language) {
         ByteArrayOutputStream out = new ByteArrayOutputStream(audio.length + 512);
         String head = "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"file\"; filename=\"" + filename + "\"\r\n"
@@ -184,10 +188,14 @@ public class AsrService {
         try {
             out.write(head.getBytes(StandardCharsets.UTF_8));
             out.write(audio);
-            String languagePart = "\r\n--" + boundary + "\r\n"
-                    + "Content-Disposition: form-data; name=\"language\"\r\n\r\n"
-                    + "auto\r\n";
-            out.write(languagePart.getBytes(StandardCharsets.UTF_8));
+            if (language != null) {
+                String languagePart = "\r\n--" + boundary + "\r\n"
+                        + "Content-Disposition: form-data; name=\"language\"\r\n\r\n"
+                        + language + "\r\n";
+                out.write(languagePart.getBytes(StandardCharsets.UTF_8));
+            } else {
+                out.write("\r\n".getBytes(StandardCharsets.UTF_8));
+            }
             out.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             throw new IllegalStateException(e);

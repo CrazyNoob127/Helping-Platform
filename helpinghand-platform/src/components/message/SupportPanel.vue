@@ -3,21 +3,23 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  Promotion, VideoPause, Delete, Close, RefreshRight, WarningFilled, Service
+  Promotion, VideoPause, Delete, Close, RefreshRight, WarningFilled, Service, Upload
 } from '@element-plus/icons-vue'
 import VoiceRecordButton from '../common/VoiceRecordButton.vue'
 import SupportBubble from './SupportBubble.vue'
 import { useSupportStore } from '../../stores/support'
 import { transcribeAudio } from '../../api/asr'
-import { toAiError } from '../../api/lid'
+import { recognizeAudio, toAiError } from '../../api/lid'
 import { RECORD_MAX_SECONDS, type RecorderErrorKey } from '../../utils/audioRecorder'
+import { AUDIO_UPLOAD_ACCEPT, validateAudioFile } from '../../utils/audioUpload'
 import { lidDisplayName } from '../../utils/lidFormat'
 import { currentLocale, tList } from '@/i18n'
 
 /**
  * 平台固定客服面板：
  * - 桌面端右下角悬浮（不遮挡主内容，可收起），≤768px 全屏；
- * - 文本 + 语音（录音 → FunASR → LID）→ 后端 Ollama Qwen3 流式回复，逐字显示、可停止生成；
+ * - 文本 + 语音（录音 / 上传音频 → FunASR 转写 + 声学 LID 识别语种）→ 后端 Ollama Qwen3 流式回复，
+ *   逐字显示、可停止生成；
  * - Esc 收起；录音 / 转写 / 识别 / 思考 / 生成状态通过 aria-live="polite" 播报。
  */
 const { t } = useI18n()
@@ -25,6 +27,7 @@ const store = useSupportStore()
 
 const panelRef = ref<HTMLElement | null>(null)
 const bodyRef = ref<HTMLElement | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
 const draft = ref('')
 const recording = ref(false)
 const transcribing = ref(false)
@@ -32,6 +35,8 @@ const transcribing = ref(false)
 const announce = ref('')
 const stickToBottom = ref(true)
 const asrError = ref('')
+/** 声学 LID 不可用但不阻塞发送时的提示（按默认语言继续） */
+const lidNotice = ref('')
 
 const MAX_TEXT = 500
 
@@ -154,6 +159,7 @@ async function sendDraft() {
     return
   }
   asrError.value = ''
+  lidNotice.value = ''
   announce.value = ''
   draft.value = ''
   stickToBottom.value = true
@@ -164,6 +170,7 @@ async function sendDraft() {
 function quickAsk(question: string) {
   if (busyAll.value) return
   asrError.value = ''
+  lidNotice.value = ''
   announce.value = ''
   stickToBottom.value = true
   void store.send(question)
@@ -180,31 +187,86 @@ function retry() {
   void store.retryLast()
 }
 
-async function onRecorded(blob: Blob) {
+function translateAiKey(key: string, fallbackKey: string): string {
+  const translated = t(key)
+  return translated && translated !== key ? translated : t(fallbackKey)
+}
+
+/**
+ * 录音 / 上传音频统一处理：
+ * 1) 并行调用 FunASR 转写 + 声学 LID（w2v_base_lid15_v2）；
+ * 2) ASR 成功 + LID 成功 → 以「文字（语种）」格式发送（语种由前端带给后端组装）；
+ * 3) LID 不可用 / 低置信 → 给出提示后仍发送转写文字，由后端按默认语言（文本 LID 或主要语言）继续；
+ * 4) ASR 失败 → 提示可改用文本输入。
+ */
+async function processAudio(blob: Blob, filename = 'voice.wav'): Promise<void> {
   asrError.value = ''
+  lidNotice.value = ''
+  announce.value = ''
   transcribing.value = true
+  let sendText = ''
+  let sendMeta: { languageCode: string; languageName: string } | undefined
+  let notice = ''
   try {
-    const asr = await transcribeAudio(blob)
-    const text = (asr.text || '').trim()
+    const [asrRes, lidRes] = await Promise.allSettled([
+      transcribeAudio(blob, filename),
+      recognizeAudio(blob, filename)
+    ])
+    if (asrRes.status === 'rejected') {
+      const err = toAiError(asrRes.reason, 'ai.asr.unavailable')
+      const key = err.messageKey || 'ai.asr.unavailable'
+      asrError.value = translateAiKey(key, 'support.micUnknown')
+      return
+    }
+    const text = (asrRes.value.text || '').trim()
     if (!text) {
       asrError.value = t('ai.asr.unusable')
       return
     }
-    announce.value = ''
-    stickToBottom.value = true
-    const code = (asr.languageCode || '').trim()
-    const name = code
-      ? lidDisplayName(code, asr.languageName, currentLocale.value) || asr.languageName || code
-      : ''
-    await store.send(text, code ? { languageCode: code, languageName: name } : undefined)
-  } catch (error) {
-    const err = toAiError(error, 'ai.asr.unavailable')
-    const key = err.messageKey || 'ai.asr.unavailable'
-    const translated = t(key)
-    asrError.value = translated && translated !== key ? translated : t('support.micUnknown')
+    sendText = text
+    if (lidRes.status === 'fulfilled') {
+      const lid = lidRes.value
+      const code = (lid.languageCode || '').trim()
+      if (code) {
+        const name = lidDisplayName(code, lid.languageName, currentLocale.value) || lid.languageName || code
+        sendMeta = { languageCode: code, languageName: name }
+      }
+      // code 为空（低置信/未识别）：不传语种，交给后端文本 LID 或按主要语言回复
+    } else {
+      notice = t('support.lidFallbackNote')
+      lidNotice.value = notice
+      announce.value = notice
+    }
   } finally {
     transcribing.value = false
   }
+  if (!sendText) return
+  stickToBottom.value = true
+  await store.send(sendText, sendMeta)
+}
+
+function onRecorded(blob: Blob) {
+  void processAudio(blob, 'voice.wav')
+}
+
+function triggerUpload() {
+  if (busyAll.value) return
+  fileInput.value?.click()
+}
+
+async function onFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0] || null
+  input.value = ''
+  if (!file) return
+  asrError.value = ''
+  lidNotice.value = ''
+  const check = await validateAudioFile(file)
+  if (!check.ok) {
+    asrError.value = translateAiKey(check.errorKey || 'ai.lid.badType', 'support.micUnknown')
+    return
+  }
+  await processAudio(file, file.name || 'audio.wav')
 }
 
 function onRecorderError(key: RecorderErrorKey) {
@@ -285,6 +347,9 @@ onBeforeUnmount(() => {
         <p v-if="store.languageFallback" class="sp-banner sp-banner--info" role="status">
           {{ t('support.langFallbackNote') }}
         </p>
+        <p v-if="lidNotice" class="sp-banner sp-banner--info" role="status">
+          {{ lidNotice }}
+        </p>
 
         <div
           ref="bodyRef"
@@ -352,6 +417,15 @@ onBeforeUnmount(() => {
 
         <footer class="sp-foot">
           <p v-if="statusText" class="sp-status" role="status">{{ statusText }}</p>
+          <input
+            ref="fileInput"
+            hidden
+            class="sp-file"
+            type="file"
+            :accept="AUDIO_UPLOAD_ACCEPT"
+            tabindex="-1"
+            @change="onFileChange"
+          />
           <div class="sp-input-row">
             <el-input
               v-model="draft"
@@ -378,6 +452,17 @@ onBeforeUnmount(() => {
                 @error="onRecorderError"
                 @change="onRecordChange"
               />
+              <button
+                type="button"
+                class="sp-upload"
+                :disabled="busyAll"
+                :aria-label="t('support.uploadAudioAria')"
+                :title="t('support.uploadAudio')"
+                @click="triggerUpload"
+              >
+                <el-icon aria-hidden="true"><Upload /></el-icon>
+                <span>{{ t('support.uploadAudio') }}</span>
+              </button>
               <button
                 v-if="store.generating"
                 type="button"
@@ -768,6 +853,50 @@ onBeforeUnmount(() => {
   background: #f6eedd;
   color: #7d603f;
 }
+.sp-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.sp-upload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1.5px solid #2a1b12;
+  border-radius: 10px;
+  color: #4a2f16;
+  background: #fffdf7;
+  box-shadow: var(--shadow-sticker-sm);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+}
+.sp-upload:hover:not(:disabled) {
+  background: #fbe1cc;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #2a1b12;
+}
+.sp-upload:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #2a1b12;
+}
+.sp-upload:focus-visible {
+  outline: 3px solid #8a3b22;
+  outline-offset: 2px;
+}
+.sp-upload:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
 .sp-tools {
   display: flex;
   flex-wrap: wrap;
@@ -890,6 +1019,7 @@ onBeforeUnmount(() => {
   .sp-icon-btn,
   .sp-send,
   .sp-stop,
+  .sp-upload,
   .sp-quick-btn {
     transition: none;
   }

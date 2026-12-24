@@ -11,10 +11,30 @@ VERSION = "2.0.0"
 
 
 def _check_lid(settings: Settings) -> dict:
+    """LID：文本走规则引擎；音频走声学模型（权重/依赖缺失时标 DOWN，文本仍可用）。"""
+    text_ok = True
+    if not settings.lid_acoustic_enabled:
+        return {
+            "status": "UP",
+            "engine": "rule-based text lid (acoustic disabled)",
+            "detail": f"confidenceThreshold={settings.lid_confidence}, maxChars={settings.lid_max_chars}",
+        }
+    model_ok = settings.lid_checkpoint.is_file()
+    deps_ok = importlib.util.find_spec("torch") is not None and importlib.util.find_spec("transformers") is not None
+    ok = text_ok and model_ok and deps_ok
+    if ok:
+        detail = (
+            f"acoustic={settings.lid_checkpoint.name}, device={settings.lid_device}, "
+            f"window={settings.lid_window_seconds}s/{settings.lid_hop_seconds}s"
+        )
+    elif not model_ok:
+        detail = f"缺少声学模型文件：{settings.lid_checkpoint.name}"
+    else:
+        detail = "缺少依赖：torch / transformers"
     return {
-        "status": "UP",
-        "engine": "rule-based text lid",
-        "detail": f"confidenceThreshold={settings.lid_confidence}, maxChars={settings.lid_max_chars}",
+        "status": "UP" if ok else "DOWN",
+        "engine": "wav2vec2-lid15 (audio) + rule-based (text)",
+        "detail": detail,
     }
 
 

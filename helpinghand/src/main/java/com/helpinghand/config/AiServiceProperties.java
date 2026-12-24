@@ -24,10 +24,16 @@ public class AiServiceProperties {
     @Data
     public static class Lid {
         private String baseUrl = "http://127.0.0.1:8000";
+        /** 文本 LID（规则引擎） */
         private String path = "/api/lid";
+        /** 音频 LID（wav2vec2 声学模型，multipart） */
+        private String audioPath = "/api/lid/audio";
         private boolean enabled = true;
         private Duration connectTimeout = Duration.ofSeconds(1);
         private Duration readTimeout = Duration.ofSeconds(3);
+        /** 声学 LID 首次调用需加载 360MB 权重（CPU 冷启动约 10~30 秒），读超时放宽 */
+        private Duration audioReadTimeout = Duration.ofSeconds(120);
+        private long maxBytes = 10L * 1024 * 1024;
         private int maxChars = 1000;
     }
 
