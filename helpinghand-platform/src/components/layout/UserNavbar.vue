@@ -113,9 +113,10 @@ onMounted(async () => {
 
 const isActive = (path: string) => route.path === path
 
-function logout() {
-  userStore.logout()
-  router.replace('/login')
+async function logout() {
+  // 必须等待本地会话清理完成后再跳转，避免守卫仍判定为已登录而把 /login 弹回首页
+  await userStore.logout()
+  if (route.path !== '/login') router.replace('/login')
 }
 
 onMounted(() => {

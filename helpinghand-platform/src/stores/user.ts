@@ -164,14 +164,17 @@ export const useUserStore = defineStore('user', () => {
   }
 
   async function logout() {
-    if (token.value) {
-      try {
-        await logoutApi()
-      } catch {
-        // 演示环境忽略退出接口异常
-      }
-    }
+    const currentToken = token.value
+    // 关键：先同步清理本地登录态，isLoggedIn 立即变为 false、localStorage 立即移除。
+    // 否则后续 router.replace('/login') 触发路由守卫时仍被视为“已登录”，会被重定向回 /home，表现为退出后回不到登录页。
     clearLocalSession()
+    if (!currentToken) return
+    try {
+      // 仅通知后端注销旧 token；失败（网络异常 / token 已失效）不影响本地退出
+      await logoutApi(currentToken)
+    } catch {
+      // 忽略退出接口异常
+    }
   }
 
   return {

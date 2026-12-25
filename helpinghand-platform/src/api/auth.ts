@@ -100,9 +100,16 @@ export async function register(payload: RegisterPayload): Promise<RegisterResult
   }
 }
 
-export async function logout(): Promise<void> {
+/**
+ * 退出登录（通知后端注销 token）。
+ * 本地会话已在调用前清理，因此这里显式携带退出前的 token；silent 避免退出接口异常时再弹错误 Toast 或触发 401 硬跳转。
+ */
+export async function logout(token?: string): Promise<void> {
   if (USE_MOCK) return
-  await request.post('/auth/logout')
+  await request.post('/auth/logout', undefined, {
+    silent: true,
+    ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {})
+  })
 }
 
 export interface SessionResult {

@@ -85,9 +85,10 @@ function handleSearch() {
   ElMessage.success(t('admin.searchDemo', { key }))
 }
 
-function logout() {
-  userStore.logout()
-  router.replace('/login')
+async function logout() {
+  // 必须等待本地会话清理完成后再跳转，避免守卫仍判定为已登录而把 /login 弹回首页
+  await userStore.logout()
+  if (router.currentRoute.value.path !== '/login') router.replace('/login')
 }
 </script>
 
